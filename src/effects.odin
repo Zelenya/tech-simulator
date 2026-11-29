@@ -13,7 +13,7 @@ Effects :: struct {
 	flash_timer:     f32,
 	item_flashes:    [dynamic]ItemFlash,
 	floating_texts:  [16]FloatingText,
-	particle_pool:   []Particle,
+	particle_pool:   [dynamic]Particle,
 }
 
 ItemFlash :: struct {
@@ -36,7 +36,7 @@ effects_init :: proc(allocator: runtime.Allocator, config: EffectsConfig) -> Eff
 		flash_timer = 0,
 		floating_texts = empty,
 		item_flashes = make([dynamic]ItemFlash, 0, 16, allocator),
-		particle_pool = make([]Particle, max_particles, allocator),
+		particle_pool = make([dynamic]Particle, 0, max_particles, allocator),
 	}
 }
 
@@ -64,10 +64,7 @@ effects_restore_camera :: proc(effects: Effects) {
 
 effects_clear :: proc(effects: ^Effects) {
 	clear(&effects.item_flashes)
-
-	for &particle in effects.particle_pool {
-		particle = {}
-	}
+	clear(&effects.particle_pool)
 
 	effects^ = Effects {
 		item_flashes  = effects.item_flashes,
@@ -86,7 +83,7 @@ effects_draw :: proc(config: GameConfig, rules: GameRules, effects: Effects) {
 	}
 
 	for particle in effects.particle_pool {
-		if particle.active do particle_draw(particle)
+		particle_draw(particle)
 	}
 }
 
@@ -226,7 +223,6 @@ Particle :: struct {
 	size:     f32,
 	lifetime: f32,
 	elapsed:  f32,
-	active:   bool,
 	color:    k2.Color,
 }
 
@@ -254,79 +250,80 @@ particle_dust_update :: proc(config: EffectsConfig, player: Player, effects: ^Ef
 	}
 }
 
-// TODO: unify with particles_spawn_one
 particle_dust_spawn :: proc(
 	config: EffectsConfig,
-	particle_pool: ^[]Particle,
+	particle_pool: ^[dynamic]Particle,
 	pos: k2.Vec2,
 	vx: f32,
 ) {
-	for &spot in particle_pool {
-		if !spot.active {
-			spot.x = pos.x + rand.float32_range(-config.dust_x_jitter, config.dust_x_jitter)
-			spot.y = pos.y + rand.float32_range(-config.dust_y_jitter, config.dust_y_jitter)
-			spot.vx =
-				vx *
-				rand.float32_range(config.dust_vx_min_multiplier, config.dust_vx_max_multiplier)
-			spot.vy = -rand.float32_range(
+	if len(particle_pool) == cap(particle_pool) do return
+
+	append_elem(
+		particle_pool,
+		Particle {
+			x        = pos.x + rand.float32_range(-config.dust_x_jitter, config.dust_x_jitter),
+			y        = pos.y + rand.float32_range(-config.dust_y_jitter, config.dust_y_jitter),
+			vx       = vx * rand.float32_range(
+				config.dust_vx_min_multiplier,
+				config.dust_vx_max_multiplier,
+			),
+			vy       = -rand.float32_range(
 				config.dust_vy_min_multiplier * config.particle_speed,
 				config.dust_vy_max_multiplier * config.particle_speed,
-			)
-			spot.lifetime = rand.float32_range(
+			),
+			lifetime = rand.float32_range(
 				config.dust_lifetime_min_multiplier * config.particle_lifetime,
 				config.particle_lifetime,
-			)
-			spot.elapsed = 0
-			spot.active = true
-			spot.color = k2.color_alpha(k2.WHITE, 210) // TODO: Brown?
-			spot.size = rand.float32_range(
+			),
+			color    = k2.color_alpha(k2.WHITE, 210), // TODO: Brown?
+			size     = rand.float32_range(
 				config.dust_size_min_multiplier * config.particle_size,
 				config.dust_size_max_multiplier * config.particle_size,
-			)
-			return
-		}
-	}
+			),
+		},
+	)
 }
 
-particle_pool_update :: proc(particle_pool: ^[]Particle, dt: f32) {
-	for &particle in particle_pool {
-		if particle.active {
-			particle.elapsed += dt
-			particle.x += particle.vx * dt
-			particle.y += particle.vy * dt
-			if particle.elapsed > particle.lifetime do particle.active = false
+particle_pool_update :: proc(particle_pool: ^[dynamic]Particle, dt: f32) {
+	i := 0
+	for i < len(particle_pool) {
+		particle := &particle_pool[i]
+		particle.elapsed += dt
+		if particle.elapsed > particle.lifetime {
+			unordered_remove(particle_pool, i)
+			continue
 		}
+		particle.x += particle.vx * dt
+		particle.y += particle.vy * dt
+		i += 1
 	}
-}
-
-particles_spawn :: proc(config: EffectsConfig, particle_pool: ^[]Particle, pos: k2.Vec2) {
-	for _ in 0 ..< config.particle_count do particles_spawn_one(config, particle_pool, pos)
 }
 
 // TODO: play with colors and effects
 // Catching a good item: green/white, pop upward
 // Catching a bad item: red/white, sharper burst
 // Missing a good item: yellow/orange floor impact puff + sidway-bouncing bits
-particles_spawn_one :: proc(config: EffectsConfig, particle_pool: ^[]Particle, pos: k2.Vec2) {
-	for &spot in particle_pool {
-		if !spot.active {
-			spot.x = pos.x
-			spot.y = pos.y
-			spot.vx = rand.float32_range(-config.particle_speed, config.particle_speed)
-			spot.vy = rand.float32_range(-config.particle_speed, config.particle_speed)
-			spot.lifetime = rand.float32_range(
-				config.particle_lifetime_min_multiplier * config.particle_lifetime,
-				config.particle_lifetime,
-			)
-			spot.elapsed = 0
-			spot.active = true
-			spot.color = k2.WHITE // TODO: Should the color be random? should it fade out?
-			spot.size = rand.float32_range(
-				config.particle_size_min_multiplier * config.particle_size,
-				config.particle_size,
-			)
-			return
-		}
+particles_spawn :: proc(config: EffectsConfig, particle_pool: ^[dynamic]Particle, pos: k2.Vec2) {
+	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
+	for _ in 0 ..< count {
+		append_elem(
+			particle_pool,
+			Particle {
+				x = pos.x,
+				y = pos.y,
+				vx = rand.float32_range(-config.particle_speed, config.particle_speed),
+				vy = rand.float32_range(-config.particle_speed, config.particle_speed),
+				lifetime = rand.float32_range(
+					config.particle_lifetime_min_multiplier * config.particle_lifetime,
+					config.particle_lifetime,
+				),
+				color = k2.WHITE,
+				size = rand.float32_range(
+					config.particle_size_min_multiplier * config.particle_size,
+					config.particle_size,
+				),
+			},
+		)
 	}
 }
 
