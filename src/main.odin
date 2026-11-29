@@ -26,7 +26,10 @@ main :: proc() {
 		}
 	}
 
+	music := start_background_music()
 	for k2.update() {
+		if music != k2.AUDIO_STREAM_NONE do k2.update_audio_stream(music)
+
 		dt := k2.get_frame_time()
 		k2.clear(k2.LIGHT_BLUE)
 		set_game_camera()
@@ -142,6 +145,7 @@ main :: proc() {
 	// Clean up:
 	game_config_snapshot_destroy(current_config)
 	free_all(memory.session)
+	if music != k2.AUDIO_STREAM_NONE do k2.destroy_audio_stream(music)
 	k2.shutdown()
 }
 
@@ -164,6 +168,24 @@ enter_modifier_menu :: proc(
 ) {
 	wave_menu^ = wave_modifier_init(config, session)
 	game_state^ = .WaveMenu
+}
+
+@(private = "file")
+start_background_music :: proc() -> k2.Audio_Stream {
+	path, err := asset_path_required("music/walking-jazz.ogg", "background music")
+	if err != nil {
+		fmt.eprintln(err)
+		return k2.AUDIO_STREAM_NONE
+	}
+
+	music := k2.load_audio_stream_from_file(path)
+	if music == k2.AUDIO_STREAM_NONE do return music
+
+	k2.set_audio_stream_loop(music, true)
+	k2.set_audio_stream_volume(music, 0.20)
+	k2.play_audio_stream(music)
+	k2.update_audio_stream(music)
+	return music
 }
 
 when ODIN_DEBUG {
