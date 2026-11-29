@@ -712,22 +712,21 @@ parse_fonts_config :: proc(
 		return {}, "Invalid fonts config: fonts must be non-empty"
 	}
 
-	by_kind := make(map[FontKind]FontConfig, allocator)
-	config.by_kind = by_kind
+	config.by_kind = make(map[FontKind]FontConfig, allocator)
 	for font in raw {
 		kind, kind_ok := font_kind_from_string(font.kind).?
 		if !kind_ok do return config, fmt.tprintf("Invalid fonts config: unknown font kind '%v'", font.kind)
-		if kind in by_kind do return config, fmt.tprintf("Invalid fonts config: duplicate font kind '%v'", font.kind)
+		if kind in config.by_kind do return config, fmt.tprintf("Invalid fonts config: duplicate font kind '%v'", font.kind)
 		def, parse_err := parse_font_def(allocator, font)
 		if message, failed := parse_err.?; failed do return config, message
-		map_insert(&by_kind, def.kind, def)
+		map_insert(&config.by_kind, def.kind, def)
 	}
 
-	if !(.H1 in by_kind) || !(.P in by_kind) {
+	if !(.H1 in config.by_kind) || !(.P in config.by_kind) {
 		return config, "Invalid fonts config: h1 and p fonts are required"
 	}
 
-	return FontsConfig{by_kind = by_kind}, nil
+	return config, nil
 }
 
 parse_font_def :: proc(
