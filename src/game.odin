@@ -322,8 +322,14 @@ item_outcome_feedback :: proc(
 
 @(private = "file")
 game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, screen_x: f32) {
-	for _ in 0 ..< queue.len(session.modifiers.pending) {
-		pending_action := queue.pop_front(&session.modifiers.pending)
+	// If the pool is full and the queue contains only spawns, skip the queue
+	if session.modifiers.pending_life_changes == 0 &&
+	   len(session.item_pool.items) >= int(session.rules.item_hard_cap) {
+		return
+	}
+
+	for _ in 0 ..< queue.len(session.modifiers.pending_actions) {
+		pending_action := queue.pop_front(&session.modifiers.pending_actions)
 
 		switch action in pending_action {
 		case SpawnItemAction:
@@ -336,9 +342,10 @@ game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, scr
 				.BypassCap,
 				screen_x,
 			)
-			if !spawned do queue.push_back(&session.modifiers.pending, pending_action)
+			if !spawned do queue.push_back(&session.modifiers.pending_actions, pending_action)
 
 		case ChangeLivesAction:
+			session.modifiers.pending_life_changes -= 1
 			session.lives += action.delta
 			effects_set_hit(config.effects, &session.effects, v2 = false)
 		}
@@ -375,8 +382,8 @@ game_reload_check :: proc(
 		return ReloadMissingWaves{required = required_waves, available = len(config.waves)}
 	}
 
-	for i in 0 ..< queue.len(session.modifiers.pending) {
-		switch action in queue.get(&session.modifiers.pending, i) {
+	for i in 0 ..< queue.len(session.modifiers.pending_actions) {
+		switch action in queue.get(&session.modifiers.pending_actions, i) {
 		case SpawnItemAction:
 			kind, explicit_kind := action.item_kind.?
 			if explicit_kind && kind not_in config.items {

@@ -44,8 +44,9 @@ ModifierAction :: union {
 }
 
 ModifierSystem :: struct {
-	runtime: [dynamic]ModifierRuntime,
-	pending: queue.Queue(ModifierAction),
+	runtime_states:       [dynamic]ModifierRuntime,
+	pending_actions:      queue.Queue(ModifierAction),
+	pending_life_changes: int,
 }
 
 // TODO: Add a way to pre-select/debug the picks
@@ -56,8 +57,8 @@ modifier_system_init :: proc(allocator: runtime.Allocator) -> ModifierSystem {
 
 	// TODO: check the limits, we shouldn't have that many ~4 capacity is ok to start with
 	return ModifierSystem {
-		runtime = make([dynamic]ModifierRuntime, 0, 4, allocator),
-		pending = pending_queue,
+		runtime_states = make([dynamic]ModifierRuntime, 0, 4, allocator),
+		pending_actions = pending_queue,
 	}
 }
 
@@ -67,15 +68,15 @@ modifier_system_update :: proc(
 	dt: f32,
 ) {
 	i := 0
-	for i < len(modifiers.runtime) {
+	for i < len(modifiers.runtime_states) {
 		has_expired := false
 
-		switch &state in &modifiers.runtime[i] {
+		switch &state in &modifiers.runtime_states[i] {
 		case PetProjectModifier:
 		case GiveUpModifier:
 			state.elapsed += dt
 			if state.elapsed >= modifier_config.give_up_timer {
-				queue.push_back(&modifiers.pending, ChangeLivesAction{delta = -1})
+				modifier_queue_live_change(modifiers, -1)
 				state.elapsed = 0
 			}
 		case RecruiterSpamModifier:
@@ -83,16 +84,22 @@ modifier_system_update :: proc(
 			state.cooldown += dt
 
 			if state.cooldown >= modifier_config.recruiter_spawn_rate {
-				queue.push_back(&modifiers.pending, SpawnItemAction{ItemKind.Neutral})
+				queue.push_back(&modifiers.pending_actions, SpawnItemAction{ItemKind.Neutral})
 				state.cooldown = 0
 			}
 
 			has_expired = state.elapsed >= modifier_config.recruiter_spawn_timer
 		}
 
-		if has_expired do unordered_remove(&modifiers.runtime, i)
+		if has_expired do unordered_remove(&modifiers.runtime_states, i)
 		else do i += 1
 	}
+}
+
+@(private = "file")
+modifier_queue_live_change :: proc(modifiers: ^ModifierSystem, delta: i8) {
+	queued, _ := queue.push_back(&modifiers.pending_actions, ChangeLivesAction{delta = delta})
+	if queued do modifiers.pending_life_changes += 1
 }
 
 modifiers_on_item_outcome :: proc(
@@ -101,7 +108,7 @@ modifiers_on_item_outcome :: proc(
 	item_preference: Maybe(ItemKind),
 	outcome: ItemOutcome,
 ) {
-	for &modifier in modifiers.runtime {
+	for &modifier in modifiers.runtime_states {
 		#partial switch &state in modifier {
 		case PetProjectModifier:
 			if outcome.kind == .CaughtGood {
@@ -109,7 +116,7 @@ modifiers_on_item_outcome :: proc(
 
 				if state.catches >= modifier_config.add_pet_project_catch_number {
 					state.catches = 0
-					queue.push_back(&modifiers.pending, SpawnItemAction{item_preference})
+					queue.push_back(&modifiers.pending_actions, SpawnItemAction{item_preference})
 				}
 			}
 		}
@@ -245,16 +252,10 @@ modifier_activate :: proc(
 	// One-off effects
 	#partial switch modifier {
 	case .FileUnemployment:
-		queue.push_back(
-			&modifiers.pending,
-			ChangeLivesAction{delta = effects.file_unemployment_lives_delta},
-		)
+		modifier_queue_live_change(modifiers, effects.file_unemployment_lives_delta)
 	case .LowerQualityBar:
 		// TODO: Should this be gated for people with one life?
-		queue.push_back(
-			&modifiers.pending,
-			ChangeLivesAction{delta = effects.lower_quality_bar_lives_delta},
-		)
+		modifier_queue_live_change(modifiers, effects.lower_quality_bar_lives_delta)
 	}
 }
 
@@ -262,11 +263,11 @@ modifier_activate :: proc(
 modifier_runtime_init :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind) {
 	#partial switch modifier {
 	case .AddPetProject:
-		append(&modifiers.runtime, PetProjectModifier{catches = 0})
+		append(&modifiers.runtime_states, PetProjectModifier{catches = 0})
 	case .GiveUp:
-		append(&modifiers.runtime, GiveUpModifier{elapsed = 0})
+		append(&modifiers.runtime_states, GiveUpModifier{elapsed = 0})
 	case .RecruiterSpam:
-		append(&modifiers.runtime, RecruiterSpamModifier{cooldown = 0, elapsed = 0})
+		append(&modifiers.runtime_states, RecruiterSpamModifier{cooldown = 0, elapsed = 0})
 	}
 }
 
