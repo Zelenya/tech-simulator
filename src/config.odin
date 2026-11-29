@@ -1135,7 +1135,7 @@ load_font_from :: proc(font_name: string, size: int) -> (font: k2.Font, err: May
 	) or_return
 
 	font_codepoints := utf8.string_to_runes(
-		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234567890-., :'",
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234567890-., :'%",
 		context.temp_allocator,
 	)
 
@@ -1153,6 +1153,16 @@ load_sound_from :: proc(sound_name: string) -> (sound: k2.Sound, err: Maybe(stri
 	sound = k2.load_sound_from_file(path)
 	if sound == k2.SOUND_NONE do return {}, fmt.tprintf("Failed to load sound '%v'", path)
 	return sound, nil
+}
+
+load_music_from :: proc(music_name: string) -> (stream: k2.Audio_Stream, err: Maybe(string)) {
+	path := asset_path_required(
+		strings.concatenate({"music/", music_name, ".ogg"}, context.temp_allocator),
+		music_name,
+	) or_return
+	stream = k2.load_audio_stream_from_file(path)
+	if stream == k2.AUDIO_STREAM_NONE do return {}, fmt.tprintf("Failed to load music '%v'", path)
+	return stream, nil
 }
 
 load_texture_from :: proc(sprite_name: string) -> (texture: k2.Texture, err: Maybe(string)) {

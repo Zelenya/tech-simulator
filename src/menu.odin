@@ -1,16 +1,22 @@
 package game
 
 import k2 "../karl2d"
+import "core:fmt"
+import "core:math"
 
 @(private = "file")
 MENU_BUTTON_SIZE :: k2.Vec2{288, 52}
 
+@(private = "file")
+SLIDER_THUMB_SIZE :: 16
+
 MenuAction :: enum {
+	NoAction,
 	Continue,
 	NewRun,
 	Settings,
 	Quit,
-	NoAction,
+	SaveRun,
 }
 
 @(private = "file")
@@ -32,12 +38,130 @@ menu_pause :: proc(fonts: FontsConfig, selection: ^int) -> MenuAction {
 		{"quit tech", .Quit},
 	}
 	action := menu_buttons(fonts, selection, "coffee break", buttons)
-	if k2.key_went_down(.Escape) {
-		selection^ = 0
-		return .Continue
-	}
-	return action
+	return .Continue if k2.key_went_down(.Escape) else action
 }
+
+menu_gameover :: proc(fonts: FontsConfig, selection: ^int, score: u32) -> MenuAction {
+	when ODIN_DEBUG {
+		buttons := [?]MenuButton{{"retry", .NewRun}, {"save to history", .SaveRun}}
+	} else {
+		buttons := [?]MenuButton{{"retry", .NewRun}}
+	}
+	score_label := fmt.tprintf("score: %d", score)
+	action := menu_buttons(fonts, selection, "game over", buttons, subtitle = score_label)
+	return .NewRun if k2.key_went_down(.R) else action
+}
+
+@(private = "file")
+SettingsControl :: enum {
+	Music,
+	Sounds,
+	Back,
+}
+
+SettingsMenuState :: struct {
+	selected: SettingsControl,
+	dragging: bool,
+}
+
+menu_settings :: proc(
+	fonts: FontsConfig,
+	state: ^SettingsMenuState,
+	audio: ^AudioSettings,
+) -> bool {
+	SLIDER_ROW_SIZE :: k2.Vec2{MENU_BUTTON_SIZE.x, 64}
+	SLIDER_HIT_MARGIN_Y :: 12
+	VOLUME_STEP :: 10
+
+	heading := "desk setup"
+	heading_size := k2.measure_text(heading, MENU_TITLE_SIZE, fonts.title_font)
+	row_sizes := [SettingsControl]k2.Vec2 {
+		.Music  = SLIDER_ROW_SIZE,
+		.Sounds = SLIDER_ROW_SIZE,
+		.Back   = MENU_BUTTON_SIZE,
+	}
+	heading_position, rows := menu_layout(heading_size, row_sizes)
+
+	sliders := #partial [SettingsControl]struct {
+		label:  string,
+		track:  k2.Rect,
+		volume: ^int,
+	} {
+		.Music  = {"music", menu_slider_track(rows[.Music]), &audio.music},
+		.Sounds = {"sounds", menu_slider_track(rows[.Sounds]), &audio.sounds},
+	}
+
+	// Check if we need to close
+	mouse := game_mouse_position()
+	pressed := k2.mouse_button_went_down(.Left)
+	back := k2.key_went_down(.Escape) || (pressed && k2.point_in_rect(mouse, rows[.Back]))
+
+	// Start a drag on the slider that received the press
+	if pressed && !back {
+		state.dragging = false
+		for control in SettingsControl.Music ..= SettingsControl.Sounds {
+			hit_box := k2.rect_expand(
+				sliders[control].track,
+				SLIDER_THUMB_SIZE / 2,
+				SLIDER_HIT_MARGIN_Y,
+			)
+			if k2.point_in_rect(mouse, hit_box) {
+				state.selected = control
+				state.dragging = true
+				break
+			}
+		}
+	}
+
+	// Unless we are dragging or leaving settings, move keyboard focus
+	switch {
+	case back, state.dragging:
+	case k2.key_went_down(.Up) && state.selected > .Music:
+		state.selected = SettingsControl(int(state.selected) - 1)
+	case k2.key_went_down(.Down) && state.selected < .Back:
+		state.selected = SettingsControl(int(state.selected) + 1)
+	}
+
+	// Handle Back or adjust the selected slider
+	selected_slider := sliders[state.selected]
+	volume := selected_slider.volume
+	switch {
+	case back:
+	case state.selected == .Back:
+		back = k2.key_went_down(.Enter) || k2.key_went_down(.Space)
+	case state.dragging:
+		track := selected_slider.track
+		fraction := clamp((mouse.x - track.x) / track.w, 0, 1)
+		volume^ = int(math.round(fraction * AUDIO_MAX_PERCENT))
+		state.dragging = k2.mouse_button_is_held(.Left)
+	case k2.key_went_down(.Left):
+		volume^ = max(volume^ - VOLUME_STEP, 0)
+	case k2.key_went_down(.Right):
+		volume^ = min(volume^ + VOLUME_STEP, AUDIO_MAX_PERCENT)
+	case k2.key_went_down(.Home):
+		volume^ = 0
+	case k2.key_went_down(.End):
+		volume^ = AUDIO_MAX_PERCENT
+	}
+
+	// Draw the settings (even on the closing frame)
+	font := fonts.by_kind[.P]
+	k2.draw_text(heading, heading_position, MENU_TITLE_SIZE, k2.BLACK, fonts.title_font)
+	for control in SettingsControl.Music ..= SettingsControl.Sounds {
+		slider := sliders[control]
+		menu_slider_draw(
+			slider.label,
+			rows[control],
+			slider.track,
+			font,
+			slider.volume^,
+			state.selected == control,
+		)
+	}
+	menu_button_draw("back", rows[.Back], font, state.selected == .Back)
+	return back
+}
+
 
 @(private = "file")
 menu_buttons :: proc(
@@ -45,70 +169,104 @@ menu_buttons :: proc(
 	selection: ^int,
 	heading: string,
 	buttons: [$N]MenuButton,
+	subtitle := "",
 ) -> MenuAction {
-	heading_size := k2.measure_text(heading, MENU_TITLE_SIZE, fonts.title_font)
+	SUBTITLE_GAP :: 8
+
+	header_size := k2.measure_text(heading, MENU_TITLE_SIZE, fonts.title_font)
+	button_font := fonts.by_kind[.P]
+	subtitle_size: k2.Vec2
+	if subtitle != "" {
+		subtitle_size = k2.measure_text(subtitle, f32(button_font.size), button_font.font)
+		header_size.y += SUBTITLE_GAP + subtitle_size.y
+	}
 	row_sizes: [N]k2.Vec2
 	for &size in row_sizes do size = MENU_BUTTON_SIZE
-	heading_position, rows := menu_layout(heading_size, row_sizes)
+	heading_position, rows := menu_layout(header_size, row_sizes)
 	mouse := game_mouse_position()
-	hovered := -1
+	hovered: Maybe(int)
 	for row, i in rows {
 		if k2.point_in_rect(mouse, row) {
 			hovered = i
 			break
 		}
 	}
-	clicked := hovered >= 0 && k2.mouse_button_went_down(.Left)
+	row_index, under_mouse := hovered.?
+	clicked := under_mouse && k2.mouse_button_went_down(.Left)
 
 	if clicked {
-		selection^ = hovered
+		selection^ = row_index
 	} else if k2.key_went_down(.Up) && selection^ > 0 {
 		selection^ -= 1
 	} else if k2.key_went_down(.Down) && selection^ < len(buttons) - 1 {
 		selection^ += 1
-	} else if hovered >= 0 && k2.get_mouse_delta() != {} {
-		selection^ = hovered
+	} else if under_mouse && k2.get_mouse_delta() != {} {
+		selection^ = row_index
 	}
 
 	k2.draw_text(heading, heading_position, MENU_TITLE_SIZE, k2.BLACK, fonts.title_font)
+	if subtitle != "" {
+		position :=
+			heading_position +
+			{(header_size.x - subtitle_size.x) / 2, header_size.y - subtitle_size.y}
+		k2.draw_text(subtitle, position, f32(button_font.size), k2.BLACK, button_font.font)
+	}
 	for button, i in buttons {
-		menu_button_draw(button.label, rows[i], fonts.by_kind[.P], i == selection^)
+		menu_button_draw(button.label, rows[i], button_font, i == selection^)
 	}
 
 	if clicked || k2.key_went_down(.Enter) || k2.key_went_down(.Space) {
-		action := buttons[selection^].action
-		selection^ = 0
-		return action
+		return buttons[selection^].action
 	}
 	return .NoAction
 }
 
-// TODO
-menu_settings :: proc(fonts: FontsConfig) -> bool {
-	heading := "desk setup"
-	heading_size := k2.measure_text(heading, MENU_TITLE_SIZE, fonts.title_font)
-	heading_position, rows := menu_layout(heading_size, [1]k2.Vec2{MENU_BUTTON_SIZE})
-	back := rows[0]
-	k2.draw_text(heading, heading_position, MENU_TITLE_SIZE, k2.BLACK, fonts.title_font)
-	menu_button_draw("back", back, fonts.by_kind[.P], selected = true)
-	return(
-		k2.key_went_down(.Escape) ||
-		k2.key_went_down(.Enter) ||
-		k2.key_went_down(.Space) ||
-		(k2.mouse_button_went_down(.Left) && k2.point_in_rect(game_mouse_position(), back)) \
-	)
+@(private = "file")
+menu_slider_track :: proc(row: k2.Rect) -> k2.Rect {
+	TRACK_HEIGHT :: 4
+	inside := k2.rect_shrink(row, SLIDER_THUMB_SIZE / 2, 0)
+	return k2.rect_cut_bottom(&inside, TRACK_HEIGHT, SLIDER_THUMB_SIZE / 2)
+}
+
+@(private = "file")
+menu_slider_draw :: proc(
+	label: string,
+	row, track: k2.Rect,
+	font: FontConfig,
+	percent: int,
+	selected: bool,
+) {
+	size := f32(font.size)
+	value := fmt.tprintf("%d%%", percent)
+	value_width := k2.measure_text(value, size, font.font).x
+	k2.draw_text(label, k2.rect_top_left(row), size, k2.BLACK, font.font)
+	k2.draw_text(value, {row.x + row.w - value_width, row.y}, size, k2.BLACK, font.font)
+
+	k2.draw_rect(track, k2.LIGHT_GRAY)
+	fill := track
+	fill.w *= audio_gain(percent)
+	k2.draw_rect(fill, k2.GREEN)
+
+	thumb_size := k2.Vec2{SLIDER_THUMB_SIZE, SLIDER_THUMB_SIZE}
+	thumb_center := k2.Vec2{fill.x + fill.w, k2.rect_center(track).y}
+	thumb := k2.rect_from_pos_size(thumb_center - thumb_size / 2, thumb_size)
+	k2.draw_rect(thumb, k2.WHITE)
+	k2.draw_rect_outline(thumb, 3, k2.GREEN if selected else k2.GRAY)
 }
 
 @(private = "file")
 menu_layout :: proc(
 	heading_size: k2.Vec2,
 	row_sizes: [$N]k2.Vec2,
-) -> (heading_position: k2.Vec2, rows: [N]k2.Rect) {
+) -> (
+	heading_position: k2.Vec2,
+	rows: [N]k2.Rect,
+) {
 	HEADING_GAP :: 44
 	ROW_GAP :: 12
 
 	center := game_screen_size() / 2
-	block_height := heading_size.y + HEADING_GAP + f32(N - 1) * ROW_GAP
+	block_height := heading_size.y + HEADING_GAP + f32(len(row_sizes) - 1) * ROW_GAP
 	for size in row_sizes do block_height += size.y
 	heading_top := center.y - block_height / 2
 	heading_position = {center.x - heading_size.x / 2, heading_top}
@@ -125,7 +283,7 @@ menu_layout :: proc(
 menu_button_draw :: proc(label: string, box: k2.Rect, font: FontConfig, selected: bool) {
 	k2.draw_rect(box, k2.WHITE)
 	if selected do k2.draw_rect_outline(box, 5, k2.color_alpha(k2.GREEN, 200))
-	center := k2.rect_top_left(box) + k2.Vec2{box.w, box.h} / 2
+	center := k2.rect_center(box)
 	size := f32(font.size)
 	position := center - k2.measure_text(label, size, font.font) / 2
 	k2.draw_text(label, position, size, k2.BLACK, font.font)

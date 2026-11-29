@@ -18,10 +18,12 @@ main :: proc() {
 	resume_state := GameState.Playing
 	settings_return_state := GameState.TitleMenu
 	menu_selection := 0
+	settings_menu: SettingsMenuState
 	session: Session
 	difficulty_menu: WaveMenu(Difficulty)
 	modifier_menu: WaveMenu(ModifierKind)
 
+	audio := audio_init()
 	when ODIN_DEBUG {
 		debug_session, loaded := debug_session_init(memory, config).?
 		if loaded {
@@ -31,9 +33,8 @@ main :: proc() {
 		}
 	}
 
-	music := start_background_music()
 	game_loop: for k2.update() {
-		if music != k2.AUDIO_STREAM_NONE do k2.update_audio_stream(music)
+		audio_update(audio)
 		defer free_all(context.temp_allocator)
 
 		dt := k2.get_frame_time()
@@ -80,6 +81,7 @@ main :: proc() {
 				previous := current_config
 				current_config = config_candidate
 				config = current_config.value
+				audio_apply_sound_settings(audio, config.sounds)
 				switch reload_state {
 				case .DifficultySelection:
 					difficulty_menu = wave_menu_init(config.cards, config.difficulties)
@@ -131,37 +133,49 @@ main :: proc() {
 			game_draw(config, session)
 			effects_restore_camera(session.effects)
 
-		case .TitleMenu, .PauseMenu:
+		case .TitleMenu, .PauseMenu, .GameOver:
 			action: MenuAction
-			if game_state == .TitleMenu {
+			#partial switch game_state {
+			case .TitleMenu:
 				action = menu_title(config.fonts, &menu_selection)
-			} else {
+			case .PauseMenu:
 				action = menu_pause(config.fonts, &menu_selection)
+			case .GameOver:
+				action = menu_gameover(config.fonts, &menu_selection, session.score)
 			}
 			switch action {
 			case .NoAction:
 			case .Continue:
+				menu_selection = 0
 				game_state = resume_state
 			case .NewRun:
+				menu_selection = 0
 				difficulty_menu = prepare_new_run(config, &session, memory.session)
 				game_state = .DifficultySelection
 			case .Settings:
+				menu_selection = 0
 				settings_return_state = game_state
+				settings_menu = {}
 				game_state = .SettingsMenu
 			case .Quit:
 				break game_loop
+			case .SaveRun:
+				when ODIN_DEBUG {
+					snapshot := game_snapshot_from_session(session)
+					if err := snapshot_save_history(snapshot); err != nil {
+						fmt.eprintln(err)
+					} else {
+						fmt.println("Saved snapshot to history")
+					}
+				}
 			}
 
 		case .SettingsMenu:
-			if menu_settings(config.fonts) do game_state = settings_return_state
-
-		case .GameOver:
-			next_state := gameover_update(session)
-			gameover_draw(session)
-			if next_state == .DifficultySelection {
-				difficulty_menu = prepare_new_run(config, &session, memory.session)
+			settings := audio.settings
+			if menu_settings(config.fonts, &settings_menu, &settings) {
+				game_state = settings_return_state
 			}
-			game_state = next_state
+			audio_set_settings(&audio, settings, config.sounds)
 		}
 		k2.present()
 	}
@@ -169,7 +183,7 @@ main :: proc() {
 	// Clean up:
 	game_config_snapshot_destroy(current_config)
 	free_all(memory.session)
-	if music != k2.AUDIO_STREAM_NONE do k2.destroy_audio_stream(music)
+	audio_destroy(audio)
 	k2.shutdown()
 }
 
@@ -182,24 +196,6 @@ prepare_new_run :: proc(
 	free_all(allocator)
 	session^ = {}
 	return wave_menu_init(config.cards, config.difficulties)
-}
-
-@(private = "file")
-start_background_music :: proc() -> k2.Audio_Stream {
-	path, err := asset_path_required("music/walking-jazz.ogg", "background music")
-	if err != nil {
-		fmt.eprintln(err)
-		return k2.AUDIO_STREAM_NONE
-	}
-
-	music := k2.load_audio_stream_from_file(path)
-	if music == k2.AUDIO_STREAM_NONE do return music
-
-	k2.set_audio_stream_loop(music, true)
-	k2.set_audio_stream_volume(music, 0.20)
-	k2.play_audio_stream(music)
-	k2.update_audio_stream(music)
-	return music
 }
 
 when ODIN_DEBUG {
