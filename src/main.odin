@@ -1,6 +1,7 @@
 package game
 
 import k2 "../karl2d"
+import "base:runtime"
 import "core:fmt"
 @(require) import "core:os"
 
@@ -13,22 +14,27 @@ main :: proc() {
 	current_config: ^ConfigSnapshot = game_config_load(context.allocator)
 	config := current_config.value
 
-	game_state := GameState.WaveMenu
+	game_state := GameState.TitleMenu
+	resume_state := GameState.Playing
+	settings_return_state := GameState.TitleMenu
+	menu_selection := 0
 	session: Session
-	wave_menu: ActiveWaveMenu = wave_menu_init(config.cards, config.difficulties)
+	difficulty_menu: WaveMenu(Difficulty)
+	modifier_menu: WaveMenu(ModifierKind)
 
 	when ODIN_DEBUG {
 		debug_session, loaded := debug_session_init(memory, config).?
 		if loaded {
 			fmt.printfln("Loaded a game session from snapshot")
 			session = debug_session
-			game_state = .Playing
+			game_state = .PauseMenu
 		}
 	}
 
 	music := start_background_music()
-	for k2.update() {
+	game_loop: for k2.update() {
 		if music != k2.AUDIO_STREAM_NONE do k2.update_audio_stream(music)
+		defer free_all(context.temp_allocator)
 
 		dt := k2.get_frame_time()
 		k2.clear(k2.LIGHT_BLUE)
@@ -36,13 +42,14 @@ main :: proc() {
 
 		// Hot config reload:
 		config_candidate, config_status := game_config_reload(current_config)
-		// Validate the config (if reloaded)
 		if config_status == .ReadyToReload {
-			_, is_modifier_menu := wave_menu.(WaveMenu(ModifierKind))
-			choosing_modifier := game_state == .WaveMenu && is_modifier_menu
-			if game_state == .Playing || game_state == .Pause || choosing_modifier {
+			reload_state := game_state
+			if reload_state == .SettingsMenu do reload_state = settings_return_state
+			if reload_state == .PauseMenu do reload_state = resume_state
+			#partial switch reload_state {
+			case .Playing, .ModifierSelection:
 				required_waves := max(session.current_wave + 1, len(session.modifier_picks) + 1)
-				if choosing_modifier do required_waves += 1 // We are advancing to the next wave
+				if reload_state == .ModifierSelection do required_waves += 1
 
 				issue, rejected := game_reload_check(
 					config_candidate.value,
@@ -66,80 +73,97 @@ main :: proc() {
 					}
 					game_config_snapshot_destroy(config_candidate)
 					config_candidate = nil
-					config_status = .Rejected
 				}
 			}
-		}
-		// Apply the config (if reloaded)
-		if config_status == .ReadyToReload {
-			previous := current_config
-			current_config = config_candidate
-			config = current_config.value
-			switch game_state {
-			case .WaveMenu:
-				switch menu in wave_menu {
-				case WaveMenu(Difficulty):
-					wave_menu = wave_menu_init(config.cards, config.difficulties)
-				case WaveMenu(ModifierKind):
+
+			if config_candidate != nil {
+				previous := current_config
+				current_config = config_candidate
+				config = current_config.value
+				switch reload_state {
+				case .DifficultySelection:
+					difficulty_menu = wave_menu_init(config.cards, config.difficulties)
+				case .ModifierSelection:
 					game_reload(config, &session)
 					// Note that this reshuffles the cards
-					wave_menu = wave_modifier_init(config, session)
+					modifier_menu = wave_modifier_init(config, session)
+				case .Playing:
+					game_reload(config, &session)
+				case .GameOver, .TitleMenu, .PauseMenu, .SettingsMenu:
 				}
-			case .Playing, .Pause:
-				game_reload(config, &session)
-			case .GameOver:
+				game_config_snapshot_destroy(previous)
 			}
-			game_config_snapshot_destroy(previous)
 		}
 
-		// Transition between game states and game loops:
 		switch game_state {
-		case .WaveMenu:
-			switch &menu in wave_menu {
-			case WaveMenu(Difficulty):
-				choice, picked := wave_menu_update(Difficulty, &menu).?
+		case .DifficultySelection:
+			back := k2.key_went_down(.Escape)
+			choice, picked := (wave_menu_update(Difficulty, &difficulty_menu) if !back else nil).?
+			if picked {
+				session = game_init(memory.session, config, choice)
+				game_state = .Playing
+			} else {
+				wave_menu_draw(Difficulty, config.cards, config.fonts, difficulty_menu)
+				if back do game_state = .TitleMenu
+			}
 
-				if picked {
-					free_all(memory.session)
-					session = game_init(memory.session, config, choice)
-					game_state = .Playing
-				} else {
-					wave_menu_draw(Difficulty, config.cards, config.fonts, menu)
-				}
-			case WaveMenu(ModifierKind):
-				choice, picked := wave_menu_update(ModifierKind, &menu).?
-				if picked {
-					game_state = wave_next(config, &session, choice)
-				} else {
-					wave_menu_draw(ModifierKind, config.cards, config.fonts, menu)
+		case .ModifierSelection:
+			pausing := k2.key_went_down(.Escape)
+			choice, picked := (wave_menu_update(ModifierKind, &modifier_menu) if !pausing else nil).?
+			if picked {
+				game_state = wave_next(config, &session, choice)
+			} else {
+				wave_menu_draw(ModifierKind, config.cards, config.fonts, modifier_menu)
+				if pausing {
+					resume_state = .ModifierSelection
+					game_state = .PauseMenu
 				}
 			}
 
 		case .Playing:
 			next_state := game_update(config, &session, dt)
-			if next_state == .WaveMenu {
-				enter_modifier_menu(config, session, &wave_menu, &game_state)
-			} else {
-				game_state = next_state
+			if next_state == .ModifierSelection {
+				modifier_menu = wave_modifier_init(config, session)
+			} else if next_state == .PauseMenu {
+				resume_state = .Playing
 			}
+			game_state = next_state
 			game_draw(config, session)
 			effects_restore_camera(session.effects)
 
-		case .Pause:
-			game_state = pause_update()
-			pause_draw(session)
+		case .TitleMenu, .PauseMenu:
+			action: MenuAction
+			if game_state == .TitleMenu {
+				action = menu_title(config.fonts, &menu_selection)
+			} else {
+				action = menu_pause(config.fonts, &menu_selection)
+			}
+			switch action {
+			case .NoAction:
+			case .Continue:
+				game_state = resume_state
+			case .NewRun:
+				difficulty_menu = prepare_new_run(config, &session, memory.session)
+				game_state = .DifficultySelection
+			case .Settings:
+				settings_return_state = game_state
+				game_state = .SettingsMenu
+			case .Quit:
+				break game_loop
+			}
+
+		case .SettingsMenu:
+			if menu_settings(config.fonts) do game_state = settings_return_state
 
 		case .GameOver:
 			next_state := gameover_update(session)
-			if next_state == .WaveMenu {
-				enter_difficulty_menu(config, &wave_menu, &game_state)
-			} else {
-				game_state = next_state
-			}
 			gameover_draw(session)
+			if next_state == .DifficultySelection {
+				difficulty_menu = prepare_new_run(config, &session, memory.session)
+			}
+			game_state = next_state
 		}
 		k2.present()
-		free_all(context.temp_allocator)
 	}
 
 	// Clean up:
@@ -150,24 +174,14 @@ main :: proc() {
 }
 
 @(private = "file")
-enter_difficulty_menu :: proc(
+prepare_new_run :: proc(
 	config: GameConfig,
-	wave_menu: ^ActiveWaveMenu,
-	game_state: ^GameState,
-) {
-	wave_menu^ = wave_menu_init(config.cards, config.difficulties)
-	game_state^ = .WaveMenu
-}
-
-@(private = "file")
-enter_modifier_menu :: proc(
-	config: GameConfig,
-	session: Session,
-	wave_menu: ^ActiveWaveMenu,
-	game_state: ^GameState,
-) {
-	wave_menu^ = wave_modifier_init(config, session)
-	game_state^ = .WaveMenu
+	session: ^Session,
+	allocator: runtime.Allocator,
+) -> WaveMenu(Difficulty) {
+	free_all(allocator)
+	session^ = {}
+	return wave_menu_init(config.cards, config.difficulties)
 }
 
 @(private = "file")

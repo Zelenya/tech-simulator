@@ -5,7 +5,7 @@ import "core:fmt"
 
 gameover_update :: proc(session: Session) -> GameState {
 	if k2.key_went_down(.Enter) || k2.key_went_down(.Space) || k2.key_went_down(.R) {
-		return GameState.WaveMenu
+		return GameState.DifficultySelection
 	}
 
 	when ODIN_DEBUG {

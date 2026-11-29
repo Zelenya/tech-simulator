@@ -4,11 +4,6 @@ import k2 "../karl2d"
 import "core:math"
 import "core:strings"
 
-ActiveWaveMenu :: union {
-	WaveMenu(Difficulty),
-	WaveMenu(ModifierKind),
-}
-
 WaveMenu :: struct($Kind: typeid) {
 	cards:    [3]WaveMenuCard(Kind),
 	selected: int,

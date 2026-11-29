@@ -7,9 +7,12 @@ import "core:fmt"
 import "core:math"
 
 GameState :: enum {
-	WaveMenu,
+	DifficultySelection,
+	ModifierSelection,
 	Playing,
-	Pause,
+	TitleMenu,
+	PauseMenu,
+	SettingsMenu,
 	GameOver,
 }
 
@@ -183,14 +186,14 @@ game_session_rebuild :: proc(config: GameConfig, session: ^Session) {
 game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState {
 	screen := game_screen_size()
 
-	if k2.key_went_down(.Escape) do return GameState.Pause
+	if k2.key_went_down(.Escape) do return GameState.PauseMenu
 
 	session.wave_timer += dt
 	session.elapsed_time += dt
 	// Make progress (clamp it to X waves to be reasonable... for now)
 	if session.wave_timer > config.waves[session.current_wave].duration &&
 	   session.current_wave < len(config.waves) - 1 {
-		return .WaveMenu
+		return .ModifierSelection
 	}
 
 	player_update_movement(config.player, &session.player, dt)

@@ -139,13 +139,17 @@ EffectsConfig :: struct {
 	particle_speed:                   f32,
 }
 
+// Not in config because we don't need it dynamic and it was hard/annoying to rescale it
+MENU_TITLE_SIZE :: 40
+
 FontKind :: enum {
 	H1,
 	P,
 }
 
 FontsConfig :: struct {
-	by_kind: map[FontKind]FontConfig,
+	by_kind:    map[FontKind]FontConfig,
+	title_font: k2.Font,
 }
 
 FontConfigData :: struct($Kind, $Font: typeid) {
@@ -726,7 +730,8 @@ parse_fonts_config :: proc(
 		return config, "Invalid fonts config: h1 and p fonts are required"
 	}
 
-	return config, nil
+	config.title_font, err = load_font_from("PressStart2P", MENU_TITLE_SIZE)
+	return config, err
 }
 
 parse_font_def :: proc(
@@ -1321,6 +1326,7 @@ destroy_fonts_config :: proc(config: ^FontsConfig) {
 	for _, font in config.by_kind {
 		k2.destroy_font(font.font)
 	}
+	if config.title_font != k2.FONT_NONE do k2.destroy_font(config.title_font)
 }
 
 destroy_item_configs :: proc(config: map[ItemKind]ItemConfig) {
