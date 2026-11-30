@@ -459,7 +459,13 @@ floor_debris_spawn :: proc(
 	}
 }
 
-effects_update_floor :: proc(effects: ^Effects, player: Player, screen_width, dt: f32) {
+effects_update_floor :: proc(
+	config: GameConfig,
+	effects: ^Effects,
+	player: Player,
+	previous_player_x: f32,
+	screen_width, dt: f32,
+) {
 	debris := &effects.floor_debris
 	if len(debris.pieces) == 0 {
 		debris.time = 0
@@ -467,7 +473,17 @@ effects_update_floor :: proc(effects: ^Effects, player: Player, screen_width, dt
 	}
 	debris.time += dt
 
+	NUDGE_THRESHOLD :: 0.18
+	dx := player.x - previous_player_x
+	direction: f32 = 1 if dx > 0 else -1
+	distance := abs(dx)
+	full_speed_distance := abs(config.player.speed) * dt
+	speed_factor := distance / max(distance, full_speed_distance) if distance > 0 else 0
+	wheel_x := player.x + player.width if dx > 0 else player.x
+	sweep_left, sweep_right := min(wheel_x, wheel_x - dx), max(wheel_x, wheel_x - dx)
 	y_floor := player.y + player.height
+	wheel_y := y_floor - config.effects.dust_floor_offset
+	gen := rand.default_random_generator(&debris.random)
 	i := 0
 	for i < len(debris.pieces) {
 		if debris.pieces[i].expires_at <= debris.time {
@@ -475,6 +491,15 @@ effects_update_floor :: proc(effects: ^Effects, player: Player, screen_width, dt
 			continue
 		}
 		piece := &debris.pieces[i]
+		if speed_factor >= NUDGE_THRESHOLD && piece.hop == 0 {
+			gap := abs(piece.x - clamp(piece.x, sweep_left, sweep_right))
+			depth := piece.y - wheel_y
+			reach := 10 + 0.25 * piece.width
+			strength := speed_factor * max(1 - gap / reach, 0) * max(1 - abs(depth) / 20, 0)
+			if strength >= NUDGE_THRESHOLD {
+				floor_piece_nudge(piece, direction, depth, strength, gen)
+			}
+		}
 		// Slide and rotate each scrap while it’s hopping
 		// https://www.rorydriscoll.com/2016/03/07/frame-rate-independent-damping-using-lerp/
 		// https://box2d.org/documentation/md_simulation.html#damping
@@ -500,6 +525,25 @@ effects_update_floor :: proc(effects: ^Effects, player: Player, screen_width, dt
 			piece.hop -= step
 		}
 		i += 1
+	}
+}
+
+@(private = "file")
+floor_piece_nudge :: proc(
+	piece: ^FloorPiece,
+	direction, depth, strength: f32,
+	gen: rand.Generator,
+) {
+	// Vary the response at impact so neighboring pieces settle at different times
+	piece.vx = direction * strength * rand.float32_range(150, 400, gen)
+	piece.vy = strength * (3 * depth + rand.float32_range(-42, 42, gen))
+	piece.hop = rand.float32_range(0.15, 0.40, gen)
+	piece.duration = piece.hop
+	piece.peak_height = 0
+	piece.spin = strength * rand.float32_range(-12, 12, gen)
+	// Strong hits sometimes lift a scrap (most paper stays in contact with the floor)
+	if strength > 0.42 && rand.float32(gen) < 0.42 {
+		piece.peak_height = strength * rand.float32_range(6, 12, gen)
 	}
 }
 
