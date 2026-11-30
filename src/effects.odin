@@ -3,6 +3,7 @@ package game
 import k2 "../karl2d"
 import "base:runtime"
 import "core:fmt"
+import "core:math"
 import "core:math/rand"
 
 Effects :: struct {
@@ -14,6 +15,7 @@ Effects :: struct {
 	item_flashes:    [dynamic]ItemFlash,
 	floating_texts:  [16]FloatingText,
 	particle_pool:   [dynamic]Particle,
+	floor_debris:    FloorDebris,
 }
 
 ItemFlash :: struct {
@@ -37,6 +39,10 @@ effects_init :: proc(allocator: runtime.Allocator, config: EffectsConfig) -> Eff
 		floating_texts = empty,
 		item_flashes = make([dynamic]ItemFlash, 0, 16, allocator),
 		particle_pool = make([dynamic]Particle, 0, max_particles, allocator),
+		floor_debris = {
+			pieces = make([dynamic]FloorPiece, 0, FLOOR_DEBRIS_CAP, allocator),
+			random = rand.create(u64(FLOOR_DEBRIS_CAP)),
+		},
 	}
 }
 
@@ -48,10 +54,10 @@ effects_set_hit :: proc(config: EffectsConfig, effects: ^Effects, v2: bool) {
 }
 
 effects_on_item_outcome :: proc(
-	config: EffectsConfig,
-	sounds: SoundsConfig,
+	config: GameConfig,
 	player: Player,
 	effects: ^Effects,
+	screen_width: f32,
 	outcome: ItemOutcome,
 	summary: ItemOutcomeSummary,
 ) {
@@ -59,7 +65,7 @@ effects_on_item_outcome :: proc(
 
 	switch outcome.kind {
 	case .CaughtGood:
-		k2.play_sound(sounds.by_kind[.CatchGood])
+		k2.play_sound(config.sounds.by_kind[.CatchGood])
 		// TODO: We should pass something closer to collision's x,y
 		floating_text_spawn(
 			&effects.floating_texts,
@@ -68,24 +74,23 @@ effects_on_item_outcome :: proc(
 			summary.score_multiplier,
 		)
 	case .CaughtBad:
-		k2.play_sound(sounds.by_kind[.CatchBad])
+		k2.play_sound(config.sounds.by_kind[.CatchBad])
 		// TODO: Improve position passing (maybe trigger particles somewhere else)
-		particles_spawn(config, &effects.particle_pool, {outcome.item.x, outcome.item.y})
+		particles_spawn(config.effects, &effects.particle_pool, {outcome.item.x, outcome.item.y})
 		if summary.lives_delta < 0 {
-			effects_set_hit(config, effects, v2 = false)
+			effects_set_hit(config.effects, effects, v2 = false)
 		}
 	case .CaughtNeutral:
-		k2.play_sound(sounds.by_kind[.CatchDull])
-
+		k2.play_sound(config.sounds.by_kind[.CatchDull])
 	case .MissedGood:
 		if summary.lives_delta < 0 {
 			// TODO: Consider different sound
-			k2.play_sound(sounds.by_kind[.CatchBad])
-			effects_set_hit(config, effects, v2 = true)
+			k2.play_sound(config.sounds.by_kind[.CatchBad])
+			effects_set_hit(config.effects, effects, v2 = true)
 		}
-
-	case .MissedOther: // No additional effects
+	case .MissedOther:
 	}
+	floor_debris_spawn(&effects.floor_debris, player, screen_width, outcome)
 }
 
 effects_update :: proc(config: EffectsConfig, player: Player, effects: ^Effects, dt: f32) {
@@ -106,14 +111,17 @@ effects_restore_camera :: proc(effects: Effects) {
 effects_clear :: proc(effects: ^Effects) {
 	clear(&effects.item_flashes)
 	clear(&effects.particle_pool)
+	clear(&effects.floor_debris.pieces)
+	effects.floor_debris.time = 0
 
 	effects^ = Effects {
 		item_flashes  = effects.item_flashes,
 		particle_pool = effects.particle_pool,
+		floor_debris  = effects.floor_debris,
 	}
 }
 
-effects_draw :: proc(config: GameConfig, rules: GameRules, effects: Effects) {
+effects_draw_foreground :: proc(config: GameConfig, rules: GameRules, effects: Effects) {
 	flash_draw(effects)
 	for text in effects.floating_texts {
 		if text.active do floating_text_draw(config.effects, text)
@@ -343,7 +351,6 @@ particle_pool_update :: proc(particle_pool: ^[dynamic]Particle, dt: f32) {
 // TODO: play with colors and effects
 // Catching a good item: green/white, pop upward
 // Catching a bad item: red/white, sharper burst
-// Missing a good item: yellow/orange floor impact puff + sidway-bouncing bits
 particles_spawn :: proc(config: EffectsConfig, particle_pool: ^[dynamic]Particle, pos: k2.Vec2) {
 	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
 	for _ in 0 ..< count {
@@ -373,4 +380,104 @@ particle_draw :: proc(particle: Particle) {
 	color := particle.color
 	color[3] = u8(alpha * f32(particle.color[3]))
 	k2.draw_rect({particle.x, particle.y, particle.size, particle.size}, color)
+}
+
+@(private = "file")
+FLOOR_DEBRIS_CAP :: 256
+
+@(private = "file")
+// Note: Could derive this from the floor height (but plumbing isn't worth it)
+FLOOR_DEBRIS_DEPTH :: 42
+
+FloorDebris :: struct {
+	pieces: [dynamic]FloorPiece,
+	time:   f32,
+	random: rand.Default_Random_State,
+}
+
+FloorPiece :: struct {
+	x, y:          f32,
+	expires_at:    f32,
+	width, height: f32,
+	color:         k2.Color,
+}
+
+@(private = "file")
+floor_debris_spawn :: proc(
+	debris: ^FloorDebris,
+	player: Player,
+	screen_width: f32,
+	outcome: ItemOutcome,
+) {
+	if outcome.kind == .CaughtGood do return
+
+	available := cap(debris.pieces) - len(debris.pieces)
+	if available == 0 do return
+	gen := rand.default_random_generator(&debris.random)
+	count :=
+		rand.int_range(5, 10, gen) if outcome.kind == .MissedGood else rand.int_range(3, 6, gen)
+	n_to_create := min(count, available)
+
+	origin_x :=
+		player.x + player.width / 2 if item_outcome_is_caught(outcome) else outcome.item.x + outcome.item.width / 2
+	feet_y := player.y + player.height
+	paper_colors := [?]k2.Color{CREAM, MINT, DUSTY_ROSE, PALE_BLUE}
+	for _ in 0 ..< n_to_create {
+		width := rand.float32_range(6, 12, gen)
+		height := rand.float32_range(3, 5, gen)
+		// Make it look like a burst that fades into pieces
+		lifetime := rand.float32_range(10, 20, gen) // seconds
+		piece := FloorPiece {
+			x          = clamp(
+				origin_x + rand.float32_range(-7, 7, gen),
+				width / 2,
+				screen_width - width / 2,
+			),
+			y          = feet_y - rand.float32_range(1, FLOOR_DEBRIS_DEPTH, gen),
+			expires_at = debris.time + lifetime,
+			width      = width,
+			height     = height,
+			color      = k2.color_alpha(
+				paper_colors[rand.int_range(0, len(paper_colors), gen)],
+				245,
+			),
+		}
+		append_elem(&debris.pieces, piece)
+	}
+}
+
+effects_update_floor :: proc(effects: ^Effects, dt: f32) {
+	debris := &effects.floor_debris
+	if len(debris.pieces) == 0 {
+		debris.time = 0
+		return
+	}
+	debris.time += dt
+
+	i := 0
+	for i < len(debris.pieces) {
+		if debris.pieces[i].expires_at <= debris.time {
+			ordered_remove(&debris.pieces, i)
+			continue
+		}
+		i += 1
+	}
+}
+
+effects_draw_floor :: proc(effects: Effects) {
+	FADE_DURATION :: 2.0
+	for &piece in effects.floor_debris.pieces {
+		fade := clamp((piece.expires_at - effects.floor_debris.time) / FADE_DURATION, 0, 1)
+		color := piece.color
+		color[3] = u8(f32(color[3]) * fade)
+		k2.draw_rect(
+			{
+				math.round(piece.x - piece.width / 2),
+				math.round(piece.y - piece.height),
+				piece.width,
+				piece.height,
+			},
+			color,
+		)
+	}
 }

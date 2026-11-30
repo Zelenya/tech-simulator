@@ -197,6 +197,7 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 	}
 
 	player_update_movement(config.player, &session.player, dt)
+	effects_update_floor(&session.effects, dt)
 
 	item_pool_update_spawn(
 		config,
@@ -226,10 +227,10 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 
 		caught = caught || item_outcome_is_caught(outcome)
 		effects_on_item_outcome(
-			config.effects,
-			config.sounds,
+			config,
 			session.player,
 			&session.effects,
+			screen.x,
 			outcome,
 			result,
 		)
@@ -359,11 +360,12 @@ game_draw :: proc(config: GameConfig, session: Session) {
 
 	// all the main elements
 	game_background_draw(config.background)
+	effects_draw_floor(session.effects)
 	player_draw(session.player, config.player)
 	for &item in session.item_pool.items {
 		item_draw(config.items[item.kind], session.rules, item, false)
 	}
-	effects_draw(config, session.rules, session.effects)
+	effects_draw_foreground(config, session.rules, session.effects)
 
 	// lives
 	// TODO: Move to the right and draw in other direction
