@@ -47,6 +47,47 @@ effects_set_hit :: proc(config: EffectsConfig, effects: ^Effects, v2: bool) {
 	effects.flash_timer = config.full_flash_duration
 }
 
+effects_on_item_outcome :: proc(
+	config: EffectsConfig,
+	sounds: SoundsConfig,
+	player: Player,
+	effects: ^Effects,
+	outcome: ItemOutcome,
+	summary: ItemOutcomeSummary,
+) {
+	item_flash_spawn(effects, outcome.item)
+
+	switch outcome.kind {
+	case .CaughtGood:
+		k2.play_sound(sounds.by_kind[.CatchGood])
+		// TODO: We should pass something closer to collision's x,y
+		floating_text_spawn(
+			&effects.floating_texts,
+			{player.x + player.width / 2, player.y - 10},
+			outcome.base_points,
+			summary.score_multiplier,
+		)
+	case .CaughtBad:
+		k2.play_sound(sounds.by_kind[.CatchBad])
+		// TODO: Improve position passing (maybe trigger particles somewhere else)
+		particles_spawn(config, &effects.particle_pool, {outcome.item.x, outcome.item.y})
+		if summary.lives_delta < 0 {
+			effects_set_hit(config, effects, v2 = false)
+		}
+	case .CaughtNeutral:
+		k2.play_sound(sounds.by_kind[.CatchDull])
+
+	case .MissedGood:
+		if summary.lives_delta < 0 {
+			// TODO: Consider different sound
+			k2.play_sound(sounds.by_kind[.CatchBad])
+			effects_set_hit(config, effects, v2 = true)
+		}
+
+	case .MissedOther: // No additional effects
+	}
+}
+
 effects_update :: proc(config: EffectsConfig, player: Player, effects: ^Effects, dt: f32) {
 	floating_text_pool_update(config, &effects.floating_texts, dt)
 	flash_update(effects, dt)

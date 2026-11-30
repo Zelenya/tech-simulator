@@ -225,7 +225,7 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 		session.lives += result.lives_delta
 
 		caught = caught || item_outcome_is_caught(outcome)
-		item_outcome_feedback(
+		effects_on_item_outcome(
 			config.effects,
 			config.sounds,
 			session.player,
@@ -276,48 +276,6 @@ game_resolve_item_outcome :: proc(
 	}
 
 	return summary
-}
-
-@(private = "file")
-item_outcome_feedback :: proc(
-	config: EffectsConfig,
-	sounds: SoundsConfig,
-	player: Player,
-	effects: ^Effects,
-	outcome: ItemOutcome,
-	summary: ItemOutcomeSummary,
-) {
-	item_flash_spawn(effects, outcome.item)
-
-	switch outcome.kind {
-	case .CaughtGood:
-		k2.play_sound(sounds.by_kind[.CatchGood])
-		// TODO: We should pass something closer to collision's x,y
-		floating_text_spawn(
-			&effects.floating_texts,
-			{player.x + player.width / 2, player.y - 10},
-			outcome.base_points,
-			summary.score_multiplier,
-		)
-	case .CaughtBad:
-		k2.play_sound(sounds.by_kind[.CatchBad])
-		// TODO: Improve position passing (maybe trigger particles somewhere else)
-		particles_spawn(config, &effects.particle_pool, {outcome.item.x, outcome.item.y})
-		if summary.lives_delta < 0 {
-			effects_set_hit(config, effects, v2 = false)
-		}
-	case .CaughtNeutral:
-		k2.play_sound(sounds.by_kind[.CatchDull])
-
-	case .MissedGood:
-		if summary.lives_delta < 0 {
-			// TODO: Consider different sound
-			k2.play_sound(sounds.by_kind[.CatchBad])
-			effects_set_hit(config, effects, v2 = true)
-		}
-
-	case .MissedOther: // No additional effects
-	}
 }
 
 @(private = "file")
