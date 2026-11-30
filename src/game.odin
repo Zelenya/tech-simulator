@@ -197,7 +197,7 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 	}
 
 	player_update_movement(config.player, &session.player, dt)
-	effects_update_floor(&session.effects, dt)
+	effects_update_floor(&session.effects, session.player, screen.x, dt)
 
 	item_pool_update_spawn(
 		config,

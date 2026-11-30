@@ -397,7 +397,11 @@ FloorDebris :: struct {
 
 FloorPiece :: struct {
 	x, y:          f32,
+	vx, vy:        f32,
 	expires_at:    f32,
+	hop, duration: f32,
+	peak_height:   f32,
+	angle, spin:   f32,
 	width, height: f32,
 	color:         k2.Color,
 }
@@ -422,22 +426,31 @@ floor_debris_spawn :: proc(
 		player.x + player.width / 2 if item_outcome_is_caught(outcome) else outcome.item.x + outcome.item.width / 2
 	feet_y := player.y + player.height
 	paper_colors := [?]k2.Color{CREAM, MINT, DUSTY_ROSE, PALE_BLUE}
-	for _ in 0 ..< n_to_create {
+	for i in 0 ..< n_to_create {
 		width := rand.float32_range(6, 12, gen)
 		height := rand.float32_range(3, 5, gen)
-		// Make it look like a burst that fades into pieces
+		speed := rand.float32_range(120, 360, gen)
+		if i % 2 == 0 do speed = -speed
+		duration := rand.float32_range(0.30, 0.60, gen)
 		lifetime := rand.float32_range(10, 20, gen) // seconds
 		piece := FloorPiece {
-			x          = clamp(
+			x           = clamp(
 				origin_x + rand.float32_range(-7, 7, gen),
 				width / 2,
 				screen_width - width / 2,
 			),
-			y          = feet_y - rand.float32_range(1, FLOOR_DEBRIS_DEPTH, gen),
-			expires_at = debris.time + lifetime,
-			width      = width,
-			height     = height,
-			color      = k2.color_alpha(
+			y           = feet_y - rand.float32_range(1, FLOOR_DEBRIS_DEPTH, gen),
+			vx          = speed,
+			vy          = rand.float32_range(-30, 30, gen),
+			expires_at  = debris.time + lifetime,
+			hop         = duration,
+			duration    = duration,
+			peak_height = rand.float32_range(10, 30, gen),
+			angle       = rand.float32_range(-0.25, 0.25, gen),
+			spin        = rand.float32_range(-6, 6, gen),
+			width       = width,
+			height      = height,
+			color       = k2.color_alpha(
 				paper_colors[rand.int_range(0, len(paper_colors), gen)],
 				245,
 			),
@@ -446,7 +459,7 @@ floor_debris_spawn :: proc(
 	}
 }
 
-effects_update_floor :: proc(effects: ^Effects, dt: f32) {
+effects_update_floor :: proc(effects: ^Effects, player: Player, screen_width, dt: f32) {
 	debris := &effects.floor_debris
 	if len(debris.pieces) == 0 {
 		debris.time = 0
@@ -454,11 +467,37 @@ effects_update_floor :: proc(effects: ^Effects, dt: f32) {
 	}
 	debris.time += dt
 
+	y_floor := player.y + player.height
 	i := 0
 	for i < len(debris.pieces) {
 		if debris.pieces[i].expires_at <= debris.time {
 			ordered_remove(&debris.pieces, i)
 			continue
+		}
+		piece := &debris.pieces[i]
+		// Slide and rotate each scrap while it’s hopping
+		// https://www.rorydriscoll.com/2016/03/07/frame-rate-independent-damping-using-lerp/
+		// https://box2d.org/documentation/md_simulation.html#damping
+		if piece.hop > 0 {
+			step := min(piece.hop, dt)
+			DRAG :: 10.0
+			decay := math.exp(-DRAG * step)
+			travel := (1 - decay) / DRAG
+			piece.x = clamp(
+				piece.x + piece.vx * travel,
+				piece.width / 2,
+				screen_width - piece.width / 2,
+			)
+			piece.y = clamp(
+				piece.y + piece.vy * travel,
+				y_floor - (FLOOR_DEBRIS_DEPTH + 4),
+				y_floor,
+			)
+			piece.angle += piece.spin * travel
+			piece.vx *= decay
+			piece.vy *= decay
+			piece.spin *= decay
+			piece.hop -= step
 		}
 		i += 1
 	}
@@ -467,17 +506,16 @@ effects_update_floor :: proc(effects: ^Effects, dt: f32) {
 effects_draw_floor :: proc(effects: Effects) {
 	FADE_DURATION :: 2.0
 	for &piece in effects.floor_debris.pieces {
+		t := piece.hop / piece.duration if piece.hop > 0 else 0
+		// Center the peak of the parabola at the middle of the flight path
+		// https://quakatoo.com/logs/2025/jan/03-tddef-tut/#:~:text=The%20parabola%20calculation
+		lift := 4 * piece.peak_height * t * (1 - t)
 		fade := clamp((piece.expires_at - effects.floor_debris.time) / FADE_DURATION, 0, 1)
 		color := piece.color
 		color[3] = u8(f32(color[3]) * fade)
-		k2.draw_rect(
-			{
-				math.round(piece.x - piece.width / 2),
-				math.round(piece.y - piece.height),
-				piece.width,
-				piece.height,
-			},
-			color,
-		)
+		size := k2.Vec2{piece.width, piece.height}
+		origin := size / 2
+		position := k2.Vec2{math.round(piece.x), math.round(piece.y - lift)} - {0, origin.y}
+		k2.draw_rect(k2.rect_from_pos_size(position, size), color, origin, piece.angle)
 	}
 }
