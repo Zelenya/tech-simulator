@@ -271,19 +271,18 @@ modifier_runtime_init :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind
 	}
 }
 
-modifiers_pick :: proc(config: GameConfig, wave: int) -> [3]ModifierKind {
+modifiers_pick :: proc(config: GameConfig, wave: int) -> []ModifierKind {
 	for_wave := config.waves[wave].modifiers
+	if len(for_wave) < 3 do return for_wave
 	options := make([]ModifierKind, len(for_wave), context.temp_allocator)
 	copy(options, for_wave)
 	rand.shuffle(options[:])
-	return {options[0], options[1], options[2]}
+	return options[:3]
 }
 
 wave_next :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind) -> GameState {
 	k2.play_sound(config.sounds.by_kind[.WaveNext])
 
-	// TODO: Similar check is duplicate in game loop
-	session.current_wave = min(session.current_wave + 1, len(config.waves) - 1)
 	session.wave_timer = 0
 
 	// Record selection, rebuild persistent rules and catalog, update current runtime state

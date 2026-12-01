@@ -5,7 +5,7 @@ import "core:math"
 import "core:strings"
 
 WaveMenu :: struct($Kind: typeid) {
-	cards:    [3]WaveMenuCard(Kind),
+	cards:    [dynamic; 3]WaveMenuCard(Kind),
 	selected: int,
 }
 
@@ -21,75 +21,46 @@ wave_menu_init :: proc(
 	cards_config: CardsConfig,
 	difficulties: [Difficulty]DifficultyConfig,
 ) -> WaveMenu(Difficulty) {
-	screen := game_screen_size()
-
-	total_width := cards_config.width * 3 + cards_config.gap * 2
-	start_x := screen.x / 2 - total_width / 2
-	start_y := screen.y / 2 - cards_config.height / 2
-
-	settings_card :: proc(
-		cards_config: CardsConfig,
-		start_x: f32,
-		start_y: f32,
-		i: int,
-	) -> k2.Rect {
-		card_x := start_x + cast(f32)i * (cards_config.width + cards_config.gap)
-		return k2.Rect{x = card_x, y = start_y, w = cards_config.width, h = cards_config.height}
+	menu: WaveMenu(Difficulty)
+	for settings, kind in difficulties {
+		append(&menu.cards, WaveMenuCard(Difficulty){
+			kind = kind,
+			title = settings.label,
+			sprite = settings.sprite,
+		})
 	}
-
-	difficulty_cards := [3]WaveMenuCard(Difficulty) {
-		{
-			kind = .Easy,
-			title = difficulties[.Easy].label,
-			description = "",
-			sprite = difficulties[.Easy].sprite,
-			card = settings_card(cards_config, start_x, start_y, int(Difficulty.Easy)),
-		},
-		{
-			kind = .Medium,
-			title = difficulties[.Medium].label,
-			description = "",
-			sprite = difficulties[.Medium].sprite,
-			card = settings_card(cards_config, start_x, start_y, int(Difficulty.Medium)),
-		},
-		{
-			kind = .Hard,
-			title = difficulties[.Hard].label,
-			description = "",
-			sprite = difficulties[.Hard].sprite,
-			card = settings_card(cards_config, start_x, start_y, int(Difficulty.Hard)),
-		},
-	}
-
-	return WaveMenu(Difficulty){cards = difficulty_cards, selected = 0}
+	wave_menu_layout(&menu, cards_config)
+	return menu
 }
 
-wave_modifier_init :: proc(config: GameConfig, session: Session) -> WaveMenu(ModifierKind) {
-	cards_config := config.cards
-	screen := game_screen_size()
-
-	total_width := cards_config.width * 3 + cards_config.gap * 2
-	start_x := screen.x / 2 - total_width / 2
-	start_y := screen.y / 2 - cards_config.height / 2
-
-	to_card :: proc(cards_config: CardsConfig, start_x: f32, start_y: f32, i: int) -> k2.Rect {
-		card_x := start_x + cast(f32)i * (cards_config.width + cards_config.gap)
-		return k2.Rect{x = card_x, y = start_y, w = cards_config.width, h = cards_config.height}
-	}
-
-	option_cards: [3]WaveMenuCard(ModifierKind)
-	for option, i in modifiers_pick(config, session.current_wave) {
+wave_modifier_init :: proc(config: GameConfig, wave: int) -> WaveMenu(ModifierKind) {
+	menu: WaveMenu(ModifierKind)
+	for option in modifiers_pick(config, wave) {
 		def := config.modifiers.by_kind[option]
-		option_cards[i] = {
+		append(&menu.cards, WaveMenuCard(ModifierKind){
 			kind        = option,
 			title       = def.title,
 			description = def.description,
 			sprite      = def.sprite,
-			card        = to_card(cards_config, start_x, start_y, i),
+		})
+	}
+	wave_menu_layout(&menu, config.cards)
+	return menu
+}
+
+@(private = "file")
+wave_menu_layout :: proc(menu: ^WaveMenu($Kind), config: CardsConfig) {
+	screen := game_screen_size()
+	step := config.width + config.gap
+	width := step * f32(len(menu.cards)) - config.gap
+	for &option, i in menu.cards {
+		option.card = {
+			x = (screen.x - width) / 2 + f32(i) * step,
+			y = (screen.y - config.height) / 2,
+			w = config.width,
+			h = config.height,
 		}
 	}
-
-	return WaveMenu(ModifierKind){cards = option_cards, selected = 0}
 }
 
 // TODO: Allow picks with 1,2,3
@@ -102,7 +73,7 @@ wave_menu_update :: proc($Kind: typeid, menu: ^WaveMenu(Kind)) -> Maybe(Kind) {
 	mouse_over_card := false
 	for option, i in menu.cards {
 		if k2.point_in_rect(mouse, option.card) {
-			menu.selected = int(i)
+			menu.selected = i
 			mouse_over_card = true
 		}
 	}
@@ -132,8 +103,8 @@ wave_menu_draw :: proc(
 		source := k2.get_texture_rect(cards_config.sprite)
 		k2.draw_texture_fit(cards_config.sprite, source, option.card)
 
-		color := k2.GREEN if int(i) == menu.selected else k2.BLACK
-		if int(i) == menu.selected {
+		color := k2.GREEN if i == menu.selected else k2.BLACK
+		if i == menu.selected {
 			k2.draw_rect_outline(option.card, 5, k2.color_alpha(color, 200))
 		}
 

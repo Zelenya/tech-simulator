@@ -100,7 +100,6 @@ Session :: struct {
 	score:          u32,
 	// just in case we go below 0
 	lives:          i8,
-	current_wave:   int,
 	wave_timer:     f32,
 	elapsed_time:   f32,
 }
@@ -129,7 +128,6 @@ game_init :: proc(
 		combo          = 0,
 		score          = 0,
 		lives          = cast(i8)settings.lives,
-		current_wave   = 0,
 		wave_timer     = 0,
 		elapsed_time   = 0,
 	}
@@ -155,7 +153,6 @@ when ODIN_DEBUG {
 		append(&session.modifier_picks, ..snapshot.modifier_picks)
 		session.score = snapshot.score
 		session.lives = snapshot.lives
-		session.current_wave = len(snapshot.modifier_picks)
 		session.elapsed_time = snapshot.elapsed_seconds
 		game_session_rebuild(config, &session)
 		// Note: This is different from "normal" hot reload, but might want to unify later
@@ -191,8 +188,8 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 	session.wave_timer += dt
 	session.elapsed_time += dt
 	// Make progress (clamp it to X waves to be reasonable... for now)
-	if session.wave_timer > config.waves[session.current_wave].duration &&
-	   session.current_wave < len(config.waves) - 1 {
+	wave := len(session.modifier_picks)
+	if session.wave_timer > config.waves[wave].duration && wave < len(config.waves) - 1 {
 		return .ModifierSelection
 	}
 

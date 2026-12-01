@@ -49,7 +49,7 @@ main :: proc() {
 			if reload_state == .PauseMenu do reload_state = resume_state
 			#partial switch reload_state {
 			case .Playing, .ModifierSelection:
-				required_waves := max(session.current_wave + 1, len(session.modifier_picks) + 1)
+				required_waves := len(session.modifier_picks) + 1
 				if reload_state == .ModifierSelection do required_waves += 1
 
 				issue, rejected := game_reload_check(
@@ -88,7 +88,7 @@ main :: proc() {
 				case .ModifierSelection:
 					game_reload(config, &session)
 					// Note that this reshuffles the cards
-					modifier_menu = wave_modifier_init(config, session)
+					modifier_menu = wave_modifier_init(config, len(session.modifier_picks))
 				case .Playing:
 					game_reload(config, &session)
 				case .GameOver, .TitleMenu, .PauseMenu, .SettingsMenu:
@@ -125,7 +125,7 @@ main :: proc() {
 		case .Playing:
 			next_state := game_update(config, &session, dt)
 			if next_state == .ModifierSelection {
-				modifier_menu = wave_modifier_init(config, session)
+				modifier_menu = wave_modifier_init(config, len(session.modifier_picks))
 			} else if next_state == .PauseMenu {
 				resume_state = .Playing
 			}
