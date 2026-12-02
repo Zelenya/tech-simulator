@@ -256,15 +256,15 @@
       "sprite": "item-neutral"
     },
     {
-      "kind": "bonus",
-      "title": "Accept the Challenge",
-      "description": "Take the final challenge.",
-      "sprite": "item-neutral"
+      "kind": "ai-mode",
+      "title": "AI Mode",
+      "description": "Three mini versions of you catch the good stuff. And the bad stuff.",
+      "sprite": "test-player"
     },
     {
       "kind": "continue",
-      "title": "I'm Not Ready",
-      "description": "Keep preparing.",
+      "title": "Not Yet",
+      "description": "Keep playing. We'll ask again.",
       "sprite": "item-neutral"
     }
   ],
@@ -449,7 +449,13 @@
       "spawn_multiplier": 0.8,
       "speed_multiplier": 1.1,
       "duration": 20,
-      "modifiers": ["bonus", "continue", "bonus"]
+      "modifiers": ["ai-mode", "continue"]
+    },
+    {
+      "spawn_multiplier": 1.0,
+      "speed_multiplier": 1.0,
+      "duration": 0,
+      "modifiers": []
     }
   ]
 }

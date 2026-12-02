@@ -68,6 +68,7 @@ ItemOutcome :: struct {
 	kind:        ItemOutcomeKind,
 	item:        Item,
 	base_points: u32,
+	catcher:     ^Player,
 }
 
 item_outcome_is_caught :: proc(outcome: ItemOutcome) -> bool {
@@ -315,12 +316,7 @@ item_outcome :: proc(
 	return nil
 }
 
-item_draw :: proc(
-	item_config: ItemConfig,
-	rules: GameRules,
-	item: Item,
-	flashing: bool,
-) {
+item_draw :: proc(item_config: ItemConfig, rules: GameRules, item: Item, flashing: bool) {
 	// Stretch on spawn (TODO: this might need to go into update not to mess with magnets and stuff)
 	scale := min(item.spawn_elapsed / 0.2, 1.0)
 	scale_w := item.width * scale
@@ -463,13 +459,16 @@ item_pool_try_spawn :: proc(
 	return true
 }
 
+// Catch outcomes borrow the human player or an element of ai_players
+// (because we need to know who/what to animate later)
 item_pool_update :: proc(
 	rules: GameRules,
-	player: Player,
+	player: ^Player,
 	item_catalog: ItemCatalog,
 	item_pool: ^ItemPool,
 	screen_y: f32,
 	dt: f32,
+	ai_players: []Player = nil,
 ) -> []ItemOutcome {
 	item_outcomes := make([dynamic]ItemOutcome, 0, len(item_pool.items), context.temp_allocator)
 
@@ -478,7 +477,7 @@ item_pool_update :: proc(
 		item := &item_pool.items[i]
 		def := item_catalog.by_kind[item.kind]
 
-		item_update(rules, player, item, def, dt)
+		item_update(rules, player^, item, def, dt)
 
 		hidden_until_ratio, has_hidden_rule := rules.item_hidden_until_screen_ratio.?
 
@@ -486,16 +485,27 @@ item_pool_update :: proc(
 			item.hidden = false
 		}
 
-		// Item can be caught
+		// Item can be caught (first only by player, later by "ai")
 		_, is_good := def.effect.(GoodItemCaught)
 		collision_margin := rules.good_catch_margin if is_good else 0
-		is_colliding := has_collision(player, item^, collision_margin)
+		catcher: ^Player
+		if has_collision(player^, item^, collision_margin) {
+			catcher = player
+		} else {
+			for &ai_player in ai_players {
+				if has_collision(ai_player, item^, collision_margin) {
+					catcher = &ai_player
+					break
+				}
+			}
+		}
 		// Item can be leaving the screen
 		is_offscreen := item.y + item.height / 2 > screen_y
 		// Reconciliate into a terminal state/outcome
-		outcome, is_terminal := item_outcome(item^, def.effect, is_colliding, is_offscreen).?
+		outcome, is_terminal := item_outcome(item^, def.effect, catcher != nil, is_offscreen).?
 
 		if is_terminal {
+			outcome.catcher = catcher
 			_ = item_pool_remove_at(item_pool, i)
 			append(&item_outcomes, outcome)
 			// we removed the element and need to iterate with the same index

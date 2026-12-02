@@ -149,7 +149,7 @@ ModifierKind :: enum {
 	RecruiterSpam,
 	ImposterSyndrome,
 	// Final:
-	Bonus,
+	AIMode,
 	Continue,
 }
 
@@ -186,8 +186,7 @@ modifier_apply_rules :: proc(config: GameConfig, rules: ^GameRules, modifier: Mo
 		rules.show_score = false
 	case .GiveUp:
 		rules.item_damage_immune = true
-	case .Bonus:
-		// TODO: Implement it (or as modifier)
+	case .AIMode:
 		rules.final_mode = true
 	}
 }
@@ -281,9 +280,10 @@ modifiers_pick :: proc(config: GameConfig, wave: int) -> []ModifierKind {
 }
 
 wave_next :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind) -> GameState {
-	k2.play_sound(config.sounds.by_kind[.WaveNext])
-
 	session.wave_timer = 0
+	if modifier == .Continue do return .Playing
+
+	k2.play_sound(config.sounds.by_kind[.WaveNext])
 
 	// Record selection, rebuild persistent rules and catalog, update current runtime state
 	append(&session.modifier_picks, modifier)

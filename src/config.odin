@@ -1110,11 +1110,8 @@ parse_waves_config :: proc(
 			parsed_modifiers[modifier_index] = kind
 		}
 
-		if len(parsed_modifiers) < 3 {
-			return nil, fmt.tprintf(
-				"Invalid waves config: wave %v must have at least 3 modifiers",
-				wave_index,
-			)
+		if len(parsed_modifiers) == 0 && wave_index < len(raw) - 1 {
+			return nil, fmt.tprintf("Invalid waves config: wave %v has no modifiers", wave_index)
 		}
 
 		local_config[wave_index] = WaveConfig {
@@ -1271,7 +1268,7 @@ MODIFIER_NAMES := [ModifierKind]string {
 	.GiveUp             = "give-up",
 	.RecruiterSpam      = "recruiter-spam",
 	.ImposterSyndrome   = "imposter-syndrome",
-	.Bonus              = "bonus",
+	.AIMode             = "ai-mode",
 	.Continue           = "continue",
 }
 

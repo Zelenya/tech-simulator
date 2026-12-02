@@ -89,6 +89,7 @@ get_combo_multiplier :: proc(combo: u32) -> u32 {
 
 Session :: struct {
 	player:         Player,
+	ai_players:     [AI_PLAYER_COUNT]Player,
 	item_catalog:   ItemCatalog,
 	item_pool:      ItemPool,
 	rules:          GameRules,
@@ -178,6 +179,7 @@ when ODIN_DEBUG {
 game_session_rebuild :: proc(config: GameConfig, session: ^Session) {
 	session.rules = game_rules_build(config, session.difficulty, session.modifier_picks[:])
 	item_catalog_rebuild(config, session.modifier_picks[:], &session.item_catalog)
+	if session.rules.final_mode do ai_players_init(config.player, session.ai_players[:])
 }
 
 game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState {
@@ -187,15 +189,21 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 
 	session.wave_timer += dt
 	session.elapsed_time += dt
-	// Make progress (clamp it to X waves to be reasonable... for now)
 	wave := len(session.modifier_picks)
-	if session.wave_timer > config.waves[wave].duration && wave < len(config.waves) - 1 {
+	if !session.rules.final_mode &&
+	   wave < len(config.waves) - 1 &&
+	   session.wave_timer >= config.waves[wave].duration {
 		return .ModifierSelection
 	}
 
-	previous_player_x := session.player.x
-	player_update_movement(config.player, &session.player, dt)
-	effects_update_floor(config, &session.effects, session.player, previous_player_x, screen.x, dt)
+	player := &session.player
+	previous_player_x := player.x
+	player_update(config.player, player, dt)
+	effects_update_floor(config, &session.effects, player^, previous_player_x, screen.x, dt)
+
+	if session.rules.final_mode {
+		ai_players_update(config.player, session.ai_players[:], screen.x, dt)
+	}
 
 	item_pool_update_spawn(
 		config,
@@ -208,14 +216,14 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 
 	item_outcomes := item_pool_update(
 		session.rules,
-		session.player,
+		player,
 		session.item_catalog,
 		&session.item_pool,
 		screen.y,
 		dt,
+		session.ai_players[:] if session.rules.final_mode else nil,
 	)
 
-	caught := false
 	for outcome in item_outcomes {
 		result := game_resolve_item_outcome(session.rules, session.combo, outcome)
 
@@ -223,10 +231,11 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 		session.combo = result.combo_after
 		session.lives += result.lives_delta
 
-		caught = caught || item_outcome_is_caught(outcome)
+		catcher := outcome.catcher
+		if catcher != nil do player_react_to_catch(config.player, catcher)
 		effects_on_item_outcome(
 			config,
-			session.player,
+			(catcher if catcher != nil else player)^,
 			&session.effects,
 			screen.x,
 			outcome,
@@ -242,9 +251,7 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 
 	modifier_system_update(config.modifier_effects, &session.modifiers, dt)
 	game_process_modifier_actions(config, session, screen.x)
-	// TODO: This could return new location that we can pass down for effects
-	player_update_reaction(config.player, &session.player, caught, dt)
-	effects_update(config.effects, session.player, &session.effects, dt)
+	effects_update(config.effects, player^, &session.effects, dt)
 
 	if session.lives <= 0 {
 		k2.play_sound(config.sounds.by_kind[.GameOver])
@@ -359,6 +366,9 @@ game_draw :: proc(config: GameConfig, session: Session) {
 	// all the main elements
 	game_background_draw(config.background)
 	effects_draw_floor(session.effects)
+	if session.rules.final_mode {
+		for ai_player in session.ai_players do player_draw(ai_player, config.player)
+	}
 	player_draw(session.player, config.player)
 	for &item in session.item_pool.items {
 		item_draw(config.items[item.kind], session.rules, item, false)
