@@ -41,9 +41,15 @@ menu_pause :: proc(fonts: FontsConfig, selection: ^int) -> MenuAction {
 	return .Continue if k2.key_went_down(.Escape) else action
 }
 
-menu_gameover :: proc(fonts: FontsConfig, selection: ^int, score: u32) -> MenuAction {
+menu_gameover :: proc(
+	fonts: FontsConfig,
+	selection: ^int,
+	score: u32,
+	run_saved: bool,
+) -> MenuAction {
 	when ODIN_DEBUG {
 		buttons := [?]MenuButton{{"retry", .NewRun}, {"save to history", .SaveRun}}
+		if run_saved do buttons[1] = {"saved", .NoAction}
 	} else {
 		buttons := [?]MenuButton{{"retry", .NewRun}}
 	}
@@ -192,15 +198,16 @@ menu_buttons :: proc(
 		}
 	}
 	row_index, under_mouse := hovered.?
-	clicked := under_mouse && k2.mouse_button_went_down(.Left)
+	hovering_button := under_mouse && buttons[row_index].action != .NoAction
+	clicked := hovering_button && k2.mouse_button_went_down(.Left)
 
 	if clicked {
 		selection^ = row_index
 	} else if k2.key_went_down(.Up) && selection^ > 0 {
 		selection^ -= 1
 	} else if k2.key_went_down(.Down) && selection^ < len(buttons) - 1 {
-		selection^ += 1
-	} else if under_mouse && k2.get_mouse_delta() != {} {
+		if buttons[selection^ + 1].action != .NoAction do selection^ += 1
+	} else if hovering_button && k2.get_mouse_delta() != {} {
 		selection^ = row_index
 	}
 
@@ -212,7 +219,13 @@ menu_buttons :: proc(
 		k2.draw_text(subtitle, position, f32(button_font.size), k2.BLACK, button_font.font)
 	}
 	for button, i in buttons {
-		menu_button_draw(button.label, rows[i], button_font, i == selection^)
+		menu_button_draw(
+			button.label,
+			rows[i],
+			button_font,
+			i == selection^,
+			button.action != .NoAction,
+		)
 	}
 
 	if clicked || k2.key_went_down(.Enter) || k2.key_went_down(.Space) {
@@ -280,11 +293,17 @@ menu_layout :: proc(
 }
 
 @(private = "file")
-menu_button_draw :: proc(label: string, box: k2.Rect, font: FontConfig, selected: bool) {
-	k2.draw_rect(box, k2.WHITE)
-	if selected do k2.draw_rect_outline(box, 5, k2.color_alpha(k2.GREEN, 200))
+menu_button_draw :: proc(
+	label: string,
+	box: k2.Rect,
+	font: FontConfig,
+	selected: bool,
+	enabled := true,
+) {
+	k2.draw_rect(box, k2.WHITE if enabled else k2.LIGHT_GRAY)
+	if selected && enabled do k2.draw_rect_outline(box, 5, k2.color_alpha(k2.GREEN, 200))
 	center := k2.rect_center(box)
 	size := f32(font.size)
 	position := center - k2.measure_text(label, size, font.font) / 2
-	k2.draw_text(label, position, size, k2.BLACK, font.font)
+	k2.draw_text(label, position, size, k2.BLACK if enabled else k2.DARK_GRAY, font.font)
 }

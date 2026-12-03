@@ -18,6 +18,7 @@ main :: proc() {
 	resume_state := GameState.Playing
 	settings_return_state := GameState.TitleMenu
 	menu_selection := 0
+	run_saved := false
 	settings_menu: SettingsMenuState
 	session: Session
 	difficulty_menu: WaveMenu(Difficulty)
@@ -141,7 +142,7 @@ main :: proc() {
 			case .PauseMenu:
 				action = menu_pause(config.fonts, &menu_selection)
 			case .GameOver:
-				action = menu_gameover(config.fonts, &menu_selection, session.score)
+				action = menu_gameover(config.fonts, &menu_selection, session.score, run_saved)
 			}
 			switch action {
 			case .NoAction:
@@ -150,6 +151,7 @@ main :: proc() {
 				game_state = resume_state
 			case .NewRun:
 				menu_selection = 0
+				run_saved = false
 				difficulty_menu = prepare_new_run(config, &session, memory.session)
 				game_state = .DifficultySelection
 			case .Settings:
@@ -161,11 +163,14 @@ main :: proc() {
 				break game_loop
 			case .SaveRun:
 				when ODIN_DEBUG {
-					snapshot := game_snapshot_from_session(session)
-					if err := snapshot_save_history(snapshot); err != nil {
-						fmt.eprintln(err)
-					} else {
-						fmt.println("Saved snapshot to history")
+					if !run_saved {
+						snapshot := game_snapshot_from_session(session)
+						if err := snapshot_save_history(snapshot); err != nil {
+							fmt.eprintln(err)
+						} else {
+							run_saved = true
+							fmt.println("Saved snapshot to history")
+						}
 					}
 				}
 			}
