@@ -6,16 +6,6 @@ import "core:container/queue"
 import "core:fmt"
 import "core:math"
 
-GameState :: enum {
-	DifficultySelection,
-	ModifierSelection,
-	Playing,
-	TitleMenu,
-	PauseMenu,
-	SettingsMenu,
-	GameOver,
-}
-
 GameRules :: struct {
 	good_catch_magnet:              f32,
 	good_catch_margin:              f32,
@@ -182,10 +172,17 @@ game_session_rebuild :: proc(config: GameConfig, session: ^Session) {
 	if session.rules.final_mode do ai_players_init(config.player, session.ai_players[:])
 }
 
-game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState {
+GameUpdateResult :: enum {
+	Continue,
+	ChooseModifier,
+	Pause,
+	GameOver,
+}
+
+game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameUpdateResult {
 	screen := game_screen_size()
 
-	if k2.key_went_down(.Escape) do return GameState.PauseMenu
+	if k2.key_went_down(.Escape) do return .Pause
 
 	session.wave_timer += dt
 	session.elapsed_time += dt
@@ -193,7 +190,7 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 	if !session.rules.final_mode &&
 	   wave < len(config.waves) - 1 &&
 	   session.wave_timer >= config.waves[wave].duration {
-		return .ModifierSelection
+		return .ChooseModifier
 	}
 
 	player := &session.player
@@ -256,7 +253,8 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameState
 	if session.lives <= 0 {
 		k2.play_sound(config.sounds.by_kind[.GameOver])
 		return .GameOver
-	} else {return .Playing}
+	}
+	return .Continue
 }
 
 @(private = "file")

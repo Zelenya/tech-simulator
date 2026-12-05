@@ -279,9 +279,9 @@ modifiers_pick :: proc(config: GameConfig, wave: int) -> []ModifierKind {
 	return options[:3]
 }
 
-wave_next :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind) -> GameState {
+wave_next :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind) {
 	session.wave_timer = 0
-	if modifier == .Continue do return .Playing
+	if modifier == .Continue do return
 
 	k2.play_sound(config.sounds.by_kind[.WaveNext])
 
@@ -289,6 +289,4 @@ wave_next :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind)
 	append(&session.modifier_picks, modifier)
 	game_session_rebuild(config, session)
 	modifier_activate(config.modifier_effects, &session.modifiers, modifier)
-
-	return GameState.Playing
 }

@@ -29,17 +29,21 @@ MenuButton :: struct {
 	action: MenuAction,
 }
 
-menu_title :: proc(
-	config: GameConfig,
-	selection: ^MenuRowIndex,
-	papers: ^MenuPapers,
-	dt: f32,
-) -> MenuAction {
+TitleMenuState :: struct {
+	selected: MenuRowIndex,
+	papers:   MenuPapers,
+}
+
+menu_title_init :: proc() -> TitleMenuState {
+	return {selected = FIRST_MENU_ROW, papers = menu_papers_init()}
+}
+
+menu_title :: proc(config: GameConfig, state: ^TitleMenuState, dt: f32) -> MenuAction {
 	if document, found := config.items[.Normal]; found {
-		menu_papers_make_it_rain(document.sprite, papers, dt)
+		menu_papers_make_it_rain(document.sprite, &state.papers, dt)
 	}
 	buttons := [?]MenuButton{{"start", .NewRun}, {"desk setup", .Settings}, {"quit tech", .Quit}}
-	return menu_buttons(config.fonts, selection, "CV Catcher", buttons)
+	return menu_buttons(config.fonts, &state.selected, "CV Catcher", buttons)
 }
 
 @(private = "file")
@@ -55,6 +59,7 @@ MenuPapers :: [MENU_PAPER_COUNT]struct {
 	opacity:        f32,
 }
 
+@(private = "file")
 menu_papers_init :: proc() -> MenuPapers {
 	LANE_MARGIN :: 0.2
 	MIN_HEIGHT, MAX_HEIGHT :: 30, 60
