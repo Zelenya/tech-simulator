@@ -3,6 +3,7 @@ package game
 import k2 "../karl2d"
 import "core:fmt"
 import "core:math"
+import "core:math/rand"
 
 @(private = "file")
 MENU_BUTTON_SIZE :: k2.Vec2{288, 52}
@@ -19,18 +20,106 @@ MenuAction :: enum {
 	SaveRun,
 }
 
+MenuRowIndex :: distinct int
+FIRST_MENU_ROW :: MenuRowIndex(0)
+
 @(private = "file")
 MenuButton :: struct {
 	label:  string,
 	action: MenuAction,
 }
 
-menu_title :: proc(fonts: FontsConfig, selection: ^int) -> MenuAction {
+menu_title :: proc(
+	config: GameConfig,
+	selection: ^MenuRowIndex,
+	papers: ^MenuPapers,
+	dt: f32,
+) -> MenuAction {
+	if document, found := config.items[.Normal]; found {
+		menu_papers_make_it_rain(document.sprite, papers, dt)
+	}
 	buttons := [?]MenuButton{{"start", .NewRun}, {"desk setup", .Settings}, {"quit tech", .Quit}}
-	return menu_buttons(fonts, selection, "CV Catcher", buttons)
+	return menu_buttons(config.fonts, selection, "CV Catcher", buttons)
 }
 
-menu_pause :: proc(fonts: FontsConfig, selection: ^int) -> MenuAction {
+@(private = "file")
+MENU_PAPER_COUNT :: 15
+
+MenuPapers :: [MENU_PAPER_COUNT]struct {
+	lane:           f32,
+	progress:       f32,
+	sway_phase:     f32,
+	height:         f32,
+	fall_speed:     f32,
+	sway_amplitude: f32,
+	opacity:        f32,
+}
+
+menu_papers_init :: proc() -> MenuPapers {
+	LANE_MARGIN :: 0.2
+	MIN_HEIGHT, MAX_HEIGHT :: 30, 60
+	MIN_FALL_SPEED, MAX_FALL_SPEED :: 80, 160
+	MIN_SWAY, MAX_SWAY :: 3, 6
+	MIN_OPACITY, MAX_OPACITY :: 80, 142
+
+	papers: MenuPapers
+	random := rand.create(u64(MENU_PAPER_COUNT))
+	gen := rand.default_random_generator(&random)
+	for &paper, i in papers {
+		offset := rand.float32_range(LANE_MARGIN, 1 - LANE_MARGIN, gen)
+		paper.lane = (f32(i) + offset) / f32(len(papers))
+		paper.progress = rand.float32(gen)
+		// Closer papers should look larger, fall faster, and appear "clearer" (no atmosphere)
+		depth := rand.float32(gen)
+		paper.sway_phase = rand.float32_range(0, math.TAU, gen)
+		paper.height = MIN_HEIGHT + (MAX_HEIGHT - MIN_HEIGHT) * depth
+		paper.fall_speed = MIN_FALL_SPEED + (MAX_FALL_SPEED - MIN_FALL_SPEED) * depth
+		paper.sway_amplitude = MIN_SWAY + (MAX_SWAY - MIN_SWAY) * depth
+		paper.opacity = MIN_OPACITY + (MAX_OPACITY - MIN_OPACITY) * depth
+	}
+	return papers
+}
+
+@(private = "file")
+menu_papers_make_it_rain :: proc(sprite: k2.Texture, papers: ^MenuPapers, dt: f32) {
+	MAX_TILT_RADIANS :: 0.10
+	CENTER_OPACITY_FACTOR :: 0.5
+
+	source := k2.get_texture_rect(sprite)
+	aspect := source.w / source.h
+	screen := game_screen_size()
+
+	for &paper in papers^ {
+		// Advance the fall. We need to wrap beyond the edges so the tilted paper properly goes off screen
+		size := k2.Vec2{aspect * paper.height, paper.height}
+		offscreen_padding := max(size.x, size.y)
+		travel := screen.y + 2 * offscreen_padding
+		paper.progress = math.mod(paper.progress + paper.fall_speed * dt / travel, 1)
+		y := paper.progress * travel - offscreen_padding
+
+		// Sway and tilt once per fall
+		flutter_angle := paper.sway_phase + paper.progress * math.TAU
+		x := paper.lane * screen.x + math.sin(flutter_angle) * paper.sway_amplitude
+		rotation := MAX_TILT_RADIANS * math.cos(flutter_angle)
+
+		// Fade close to the title and buttons to keep those readable
+		distance := clamp(abs(x - screen.x / 2) / MENU_BUTTON_SIZE.x, 0, 1)
+		fade := CENTER_OPACITY_FACTOR + (1 - CENTER_OPACITY_FACTOR) * distance
+		opacity := u8(paper.opacity * fade)
+
+		dest := k2.rect_from_pos_size({x, y}, size)
+		k2.draw_texture_fit(
+			sprite,
+			source,
+			dest,
+			size / 2,
+			rotation,
+			k2.color_alpha(k2.WHITE, opacity),
+		)
+	}
+}
+
+menu_pause :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
 	buttons := [?]MenuButton {
 		{"back to work", .Continue},
 		{"restart", .NewRun},
@@ -43,7 +132,7 @@ menu_pause :: proc(fonts: FontsConfig, selection: ^int) -> MenuAction {
 
 menu_gameover :: proc(
 	fonts: FontsConfig,
-	selection: ^int,
+	selection: ^MenuRowIndex,
 	score: u32,
 	run_saved: bool,
 ) -> MenuAction {
@@ -172,7 +261,7 @@ menu_settings :: proc(
 @(private = "file")
 menu_buttons :: proc(
 	fonts: FontsConfig,
-	selection: ^int,
+	selection: ^MenuRowIndex,
 	heading: string,
 	buttons: [$N]MenuButton,
 	subtitle := "",
@@ -190,10 +279,10 @@ menu_buttons :: proc(
 	for &size in row_sizes do size = MENU_BUTTON_SIZE
 	heading_position, rows := menu_layout(header_size, row_sizes)
 	mouse := game_mouse_position()
-	hovered: Maybe(int)
+	hovered: Maybe(MenuRowIndex)
 	for row, i in rows {
 		if k2.point_in_rect(mouse, row) {
-			hovered = i
+			hovered = MenuRowIndex(i)
 			break
 		}
 	}
@@ -203,9 +292,9 @@ menu_buttons :: proc(
 
 	if clicked {
 		selection^ = row_index
-	} else if k2.key_went_down(.Up) && selection^ > 0 {
+	} else if k2.key_went_down(.Up) && selection^ > FIRST_MENU_ROW {
 		selection^ -= 1
-	} else if k2.key_went_down(.Down) && selection^ < len(buttons) - 1 {
+	} else if k2.key_went_down(.Down) && selection^ < MenuRowIndex(len(buttons) - 1) {
 		if buttons[selection^ + 1].action != .NoAction do selection^ += 1
 	} else if hovering_button && k2.get_mouse_delta() != {} {
 		selection^ = row_index
@@ -223,7 +312,7 @@ menu_buttons :: proc(
 			button.label,
 			rows[i],
 			button_font,
-			i == selection^,
+			MenuRowIndex(i) == selection^,
 			button.action != .NoAction,
 		)
 	}

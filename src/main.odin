@@ -17,7 +17,8 @@ main :: proc() {
 	game_state := GameState.TitleMenu
 	resume_state := GameState.Playing
 	settings_return_state := GameState.TitleMenu
-	menu_selection := 0
+	menu_selection := FIRST_MENU_ROW
+	title_papers := menu_papers_init()
 	run_saved := false
 	settings_menu: SettingsMenuState
 	session: Session
@@ -138,7 +139,7 @@ main :: proc() {
 			action: MenuAction
 			#partial switch game_state {
 			case .TitleMenu:
-				action = menu_title(config.fonts, &menu_selection)
+				action = menu_title(config, &menu_selection, &title_papers, dt)
 			case .PauseMenu:
 				action = menu_pause(config.fonts, &menu_selection)
 			case .GameOver:
@@ -147,15 +148,15 @@ main :: proc() {
 			switch action {
 			case .NoAction:
 			case .Continue:
-				menu_selection = 0
+				menu_selection = FIRST_MENU_ROW
 				game_state = resume_state
 			case .NewRun:
-				menu_selection = 0
+				menu_selection = FIRST_MENU_ROW
 				run_saved = false
 				difficulty_menu = prepare_new_run(config, &session, memory.session)
 				game_state = .DifficultySelection
 			case .Settings:
-				menu_selection = 0
+				menu_selection = FIRST_MENU_ROW
 				settings_return_state = game_state
 				settings_menu = {}
 				game_state = .SettingsMenu
