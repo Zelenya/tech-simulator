@@ -228,7 +228,7 @@
     {
       "kind": "automate-pipeline",
       "title": "Automate Pipeline",
-      "description": "Mix fast and slow opportunities.",
+      "description": "Opportunities fall faster through the top third, then slower.",
       "sprite": "item-neutral"
     },
     {

@@ -245,7 +245,14 @@ pick_weighted_item_kind_from :: proc(items: []WeightedItem, total_weight: f32) -
 	return items[0].kind
 }
 
-item_update :: proc(rules: GameRules, player: Player, item: ^Item, def: ItemDef, dt: f32) {
+item_update :: proc(
+	rules: GameRules,
+	player: Player,
+	item: ^Item,
+	def: ItemDef,
+	dt: f32,
+	screen_height: f32 = WINDOW_HEIGHT,
+) {
 	item.spawn_elapsed += dt
 
 	// TODO: This is way to crud, just testing
@@ -254,11 +261,19 @@ item_update :: proc(rules: GameRules, player: Player, item: ^Item, def: ItemDef,
 	case .Normal:
 		item.y += item.speed * dt
 	case .MixedSpeed:
-		// TODO: result in fast-in-slow-down effect, maybe do that explicitly
-		if int(item.spawn_elapsed) % 2 == 0 {
-			item.y += item.speed * 2 * dt
+		FAST :: 1.5
+		SLOW :: 0.75
+		slowdown_lane := screen_height / 3
+		fast_step := item.speed * FAST * dt
+		to_slowdown := max(0, slowdown_lane - (item.y + item.height / 2))
+		// Check if we are going to pass the lane
+		if fast_step < to_slowdown {
+			item.y += fast_step
 		} else {
-			item.y += item.speed * 0.5 * dt
+			// Upto the lane we move fast, after - slow
+			item.y += to_slowdown + (fast_step - to_slowdown) * (SLOW / FAST)
+			item.speed *= SLOW
+			item.movement = .Normal
 		}
 	case .ErraticMotion:
 		item.y += item.speed * dt
@@ -477,7 +492,7 @@ item_pool_update :: proc(
 		item := &item_pool.items[i]
 		def := item_catalog.by_kind[item.kind]
 
-		item_update(rules, player^, item, def, dt)
+		item_update(rules, player^, item, def, dt, screen.y)
 		item.x = clamp(item.x, 0, max(0, screen.x - item.width))
 
 		hidden_until_ratio, has_hidden_rule := rules.item_hidden_until_screen_ratio.?
