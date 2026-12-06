@@ -492,6 +492,7 @@ item_pool_update :: proc(
 		item := &item_pool.items[i]
 		def := item_catalog.by_kind[item.kind]
 
+		start := k2.Vec2{item.x, item.y}
 		item_update(rules, player^, item, def, dt, screen.y)
 		item.x = clamp(item.x, 0, max(0, screen.x - item.width))
 
@@ -505,11 +506,11 @@ item_pool_update :: proc(
 		_, is_good := def.effect.(GoodItemCaught)
 		collision_margin := rules.good_catch_margin if is_good else 0
 		catcher: ^Player
-		if has_collision(player^, item^, collision_margin) {
+		if has_collision(player^, start, item^, collision_margin) {
 			catcher = player
 		} else {
 			for &ai_player in ai_players {
-				if has_collision(ai_player, item^, collision_margin) {
+				if has_collision(ai_player, start, item^, collision_margin) {
 					catcher = &ai_player
 					break
 				}
@@ -533,11 +534,24 @@ item_pool_update :: proc(
 
 
 @(private = "file")
-has_collision :: proc(player: Player, item: Item, margin: f32 = 0) -> bool {
-	player_box := k2.rect_from_pos_size({player.x, player.y}, {player.width, player.height})
-	// TODO: What if item is a circle? Does it matter much?
-	item_box := k2.rect_from_pos_size({item.x, item.y}, {item.width, item.height})
-	return k2.rect_overlapping(player_box, k2.rect_expand(item_box, margin, margin))
+has_collision :: proc(player: Player, start: k2.Vec2, item: Item, margin: f32) -> bool {
+	// The item's top-left corner must be inside both expanded bounds at the same time.
+	lower := k2.Vec2{player.x - item.width - margin, player.y - item.height - margin}
+	upper := k2.Vec2{player.x + player.width + margin, player.y + player.height + margin}
+	movement := k2.Vec2{item.x, item.y} - start
+	enter, leave: f32 = 0, 1
+	for distance, axis in movement {
+		if distance == 0 {
+			if start[axis] <= lower[axis] || start[axis] >= upper[axis] do return false
+			continue
+		}
+
+		t0 := (lower[axis] - start[axis]) / distance
+		t1 := (upper[axis] - start[axis]) / distance
+		enter = max(enter, min(t0, t1))
+		leave = min(leave, max(t0, t1))
+	}
+	return enter < leave
 }
 
 item_pool_reset_active :: proc(rules: GameRules, item_pool: ^ItemPool) {
