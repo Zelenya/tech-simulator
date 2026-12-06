@@ -143,26 +143,26 @@ app_frame :: proc(
 		return app_menu_action(app, action, config, allocator)
 
 	case WaveMenu(Difficulty):
-		back := k2.key_went_down(.Escape)
-		choice, picked := (wave_menu_update(Difficulty, &scene) if !back else nil).?
+		escape := k2.key_went_down(.Escape)
+		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
+		wave_menu_draw(Difficulty, config.cards, config.fonts, scene)
 		if picked {
 			session^ = game_init(allocator, config, choice)
 			session.tutorial_timer = TUTORIAL_DURATION
 			app.scene = PlayingScreen{}
-		} else {
-			wave_menu_draw(Difficulty, config.cards, config.fonts, scene)
-			if back do app.scene = menu_title_init()
+		} else if escape {
+			app.scene = menu_title_init()
 		}
 
 	case WaveMenu(ModifierKind):
-		pausing := k2.key_went_down(.Escape)
-		choice, picked := (wave_menu_update(ModifierKind, &scene) if !pausing else nil).?
+		escape := k2.key_went_down(.Escape)
+		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
+		wave_menu_draw(ModifierKind, config.cards, config.fonts, scene)
 		if picked {
 			wave_next(config, session, choice)
 			app.scene = PlayingScreen{}
-		} else {
-			wave_menu_draw(ModifierKind, config.cards, config.fonts, scene)
-			if pausing do app.overlay = PauseMenuState {
+		} else if escape {
+			app.overlay = PauseMenuState {
 				selected = FIRST_MENU_ROW,
 			}
 		}

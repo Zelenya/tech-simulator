@@ -6,7 +6,7 @@ import "core:strings"
 
 WaveMenu :: struct($Kind: typeid) {
 	cards:    [dynamic; 3]WaveMenuCard(Kind),
-	selected: int,
+	selected: Maybe(int),
 }
 
 WaveMenuCard :: struct($Kind: typeid) {
@@ -15,6 +15,7 @@ WaveMenuCard :: struct($Kind: typeid) {
 	description: string,
 	sprite:      k2.Texture,
 	card:        k2.Rect,
+	hover:       f32, // 0 at rest, 1 when fully raised
 }
 
 wave_menu_init :: proc(
@@ -57,6 +58,7 @@ wave_modifier_init :: proc(config: GameConfig, wave: int) -> WaveMenu(ModifierKi
 @(private = "file")
 wave_menu_layout :: proc(menu: ^WaveMenu($Kind), config: CardsConfig) {
 	screen := game_screen_size()
+	mouse := game_mouse_position()
 	step := config.width + config.gap
 	width := step * f32(len(menu.cards)) - config.gap
 	for &option, i in menu.cards {
@@ -66,33 +68,69 @@ wave_menu_layout :: proc(menu: ^WaveMenu($Kind), config: CardsConfig) {
 			w = config.width,
 			h = config.height,
 		}
+		if i == 0 || k2.point_in_rect(mouse, option.card) do menu.selected = i
 	}
 }
 
 // TODO: Allow picks with 1,2,3
-wave_menu_update :: proc($Kind: typeid, menu: ^WaveMenu(Kind)) -> Maybe(Kind) {
-	if k2.key_went_down(.Left) do menu.selected -= 1
-	if k2.key_went_down(.Right) do menu.selected += 1
-	menu.selected = clamp(menu.selected, 0, len(menu.cards) - 1)
+wave_menu_update :: proc(menu: ^WaveMenu($Kind), sounds: SoundsConfig, dt: f32) -> Maybe(Kind) {
+	HOVER_DURATION :: 0.10
+	previous := menu.selected
 
+	// Find the card under the pointer
+	hovered: Maybe(int)
 	mouse := game_mouse_position()
-	mouse_over_card := false
-	for option, i in menu.cards {
-		if k2.point_in_rect(mouse, option.card) {
-			menu.selected = i
-			mouse_over_card = true
+	for card, i in menu.cards {
+		hit, _ := wave_card_bounds(card)
+		// Allow clicking at the bottom edge clickable even when the card rises
+		hit.h = card.card.y + card.card.h - hit.y
+		if k2.point_in_rect(mouse, hit) do hovered = i
+	}
+
+	// Update the selection from mouse or keyboard.
+	// Priority: A click on a card >> arrow keys >> a pointer movement.
+	// For example, if the cursor rests on the middle card, pressing Right focuses on the right card (until the mouse moves again)
+	clicked := hovered != nil && k2.mouse_button_went_down(.Left)
+	confirm := k2.key_went_down(.Enter)
+	direction := int(k2.key_went_down(.Right)) - int(k2.key_went_down(.Left))
+	last := len(menu.cards) - 1
+	if clicked {
+		menu.selected = hovered
+	} else if direction != 0 && last >= 0 {
+		if index, ok := menu.selected.?; ok {
+			menu.selected = clamp(index + direction, 0, last)
+		} else {
+			menu.selected = 0 if direction > 0 else last
 		}
+	} else if !confirm && (k2.get_mouse_delta() != {} || menu.selected == nil) {
+		menu.selected = hovered
 	}
 
-	if k2.key_went_down(.Enter) {
-		return menu.cards[menu.selected].kind
+	// Raise the selected card and rest the others
+	step := dt / HOVER_DURATION
+	for &card, i in menu.cards {
+		card.hover = clamp(card.hover + (step if i == menu.selected else -step), 0, 1)
 	}
 
-	if mouse_over_card && k2.mouse_button_went_down(.Left) {
-		return menu.cards[menu.selected].kind
+	// Confirm the pick or play the hover sound
+	if index, ok := menu.selected.?; ok {
+		if clicked || confirm {
+			k2.play_sound(sounds.by_kind[.WaveNext])
+			return menu.cards[index].kind
+		}
+		if menu.selected != previous do k2.play_sound(sounds.by_kind[.CardHover])
 	}
-
 	return nil
+}
+
+@(private = "file")
+wave_card_bounds :: proc(card: WaveMenuCard($Kind)) -> (face: k2.Rect, lift: f32) {
+	HOVER_HEIGHT :: 12
+	lift = math.round(HOVER_HEIGHT * math.smoothstep(f32(0), 1, card.hover))
+	face = card.card
+	face.x = math.round(face.x)
+	face.y = math.round(face.y - lift)
+	return
 }
 
 wave_menu_draw :: proc(
@@ -101,23 +139,20 @@ wave_menu_draw :: proc(
 	fonts_config: FontsConfig,
 	menu: WaveMenu(Kind),
 ) {
-	for _, i in menu.cards {
-		wave_card_draw(menu, i, cards_config, fonts_config)
+	for card in menu.cards {
+		wave_card_draw(card, cards_config, fonts_config)
 	}
 }
 
 @(private = "file")
-wave_card_draw :: proc(
-	menu: WaveMenu($Kind),
-	index: int,
-	config: CardsConfig,
-	fonts: FontsConfig,
-) {
-	card := menu.cards[index]
-	face := card.card
+wave_card_draw :: proc(card: WaveMenuCard($Kind), config: CardsConfig, fonts: FontsConfig) {
+	face, lift := wave_card_bounds(card)
 	source := k2.get_texture_rect(config.sprite)
+	shadow := face
+	shadow.x += 3 + math.round(lift / 4)
+	shadow.y += 4 + lift
+	k2.draw_texture_fit(config.sprite, source, shadow, tint = k2.color_alpha(k2.BLACK, 60))
 	k2.draw_texture_fit(config.sprite, source, face)
-	if index == menu.selected do k2.draw_rect_outline(face, 5, k2.color_alpha(k2.GREEN, 200))
 
 	// TODO: Move the illustration beside the title and center the description.
 	title := k2.rect_shrink(face, config.title_box.x_margin, 0)

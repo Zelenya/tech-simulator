@@ -1,6 +1,5 @@
 package game
 
-import k2 "../karl2d"
 import "base:runtime"
 import "core:container/queue"
 import "core:math"
@@ -285,8 +284,6 @@ modifiers_pick :: proc(config: GameConfig, wave: int) -> []ModifierKind {
 wave_next :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind) {
 	session.wave_timer = 0
 	if modifier == .Continue do return
-
-	k2.play_sound(config.sounds.by_kind[.WaveNext])
 
 	// Record selection, rebuild persistent rules and catalog, update current runtime state
 	append(&session.modifier_picks, modifier)
