@@ -136,7 +136,7 @@
     "spray_and_pray_ratio_multiplier": 1.3,
     "spray_and_pray_score_base_divisor": 4,
     "blind_application_hidden_ratio": 0.4,
-    "give_up_timer": 60,
+    "give_up_timer": 20,
     "recruiter_spawn_timer": 30,
     "recruiter_spawn_rate": 1
   },
@@ -240,7 +240,7 @@
     {
       "kind": "give-up",
       "title": "Give Up",
-      "description": "Lose lives over time, become immune to catching and missing items",
+      "description": "Catches and misses cost no lives. Automatically lose a life every 20 seconds.",
       "sprite": "effects-farmer"
     },
     {

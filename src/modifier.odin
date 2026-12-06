@@ -3,6 +3,7 @@ package game
 import k2 "../karl2d"
 import "base:runtime"
 import "core:container/queue"
+import "core:math"
 import "core:math/rand"
 
 Difficulty :: enum {
@@ -74,10 +75,12 @@ modifier_system_update :: proc(
 		switch &state in &modifiers.runtime_states[i] {
 		case PetProjectModifier:
 		case GiveUpModifier:
+			if modifier_config.give_up_timer <= 0 do break
 			state.elapsed += dt
 			if state.elapsed >= modifier_config.give_up_timer {
-				modifier_queue_live_change(modifiers, -1)
-				state.elapsed = 0
+				loss := i8(min(state.elapsed / modifier_config.give_up_timer, f32(max(i8))))
+				modifier_queue_live_change(modifiers, -loss)
+				state.elapsed = math.mod(state.elapsed, modifier_config.give_up_timer)
 			}
 		case RecruiterSpamModifier:
 			state.elapsed += dt

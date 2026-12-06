@@ -184,15 +184,33 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameUpdat
 
 	if k2.key_went_down(.Escape) do return .Pause
 
+	dt := dt // shrug (just need to align this with the end of the wave)
+	wave := len(session.modifier_picks)
+	wave_ended := false
+	if !session.rules.final_mode && wave < len(config.waves) - 1 {
+		remaining := config.waves[wave].duration - session.wave_timer
+		if dt >= remaining {
+			dt = max(0, remaining)
+			wave_ended = true
+		}
+	}
 	session.wave_timer += dt
 	session.elapsed_time += dt
-	wave := len(session.modifier_picks)
-	if !session.rules.final_mode &&
-	   wave < len(config.waves) - 1 &&
-	   session.wave_timer >= config.waves[wave].duration {
-		return .ChooseModifier
-	}
 
+	if !wave_ended do game_update_field(config, session, screen, dt)
+	modifier_system_update(config.modifier_effects, &session.modifiers, dt)
+	game_process_modifier_actions(config, session, screen.x)
+	if !wave_ended do effects_update(config.effects, session.player, &session.effects, dt)
+
+	if session.lives <= 0 {
+		k2.play_sound(config.sounds.by_kind[.GameOver])
+		return .GameOver
+	}
+	return .ChooseModifier if wave_ended else .Continue
+}
+
+@(private = "file")
+game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2, dt: f32) {
 	player := &session.player
 	previous_player_x := player.x
 	player_update(config.player, player, dt)
@@ -245,16 +263,6 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameUpdat
 			outcome,
 		)
 	}
-
-	modifier_system_update(config.modifier_effects, &session.modifiers, dt)
-	game_process_modifier_actions(config, session, screen.x)
-	effects_update(config.effects, player^, &session.effects, dt)
-
-	if session.lives <= 0 {
-		k2.play_sound(config.sounds.by_kind[.GameOver])
-		return .GameOver
-	}
-	return .Continue
 }
 
 @(private = "file")
@@ -290,7 +298,8 @@ game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, scr
 		return
 	}
 
-	for _ in 0 ..< queue.len(session.modifiers.pending_actions) {
+	pending_count := queue.len(session.modifiers.pending_actions)
+	for _ in 0 ..< pending_count {
 		pending_action := queue.pop_front(&session.modifiers.pending_actions)
 
 		switch action in pending_action {
@@ -308,7 +317,7 @@ game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, scr
 
 		case ChangeLivesAction:
 			session.modifiers.pending_life_changes -= 1
-			session.lives += action.delta
+			session.lives = i8(clamp(int(session.lives) + int(action.delta), 0, int(max(i8))))
 			effects_set_hit(config.effects, &session.effects, v2 = false)
 		}
 	}
