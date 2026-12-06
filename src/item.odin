@@ -208,7 +208,7 @@ item_init :: proc(
 	_, starts_hidden := rules.item_hidden_until_screen_ratio.?
 
 	return Item {
-		x = rand.float32_range(0, screen_x - config.width / 2),
+		x = rand.float32_range(0, max(0, screen_x - config.width)),
 		y = -config.height,
 		width = config.width,
 		height = config.height,
@@ -466,7 +466,7 @@ item_pool_update :: proc(
 	player: ^Player,
 	item_catalog: ItemCatalog,
 	item_pool: ^ItemPool,
-	screen_y: f32,
+	screen: k2.Vec2,
 	dt: f32,
 	ai_players: []Player = nil,
 ) -> []ItemOutcome {
@@ -478,10 +478,11 @@ item_pool_update :: proc(
 		def := item_catalog.by_kind[item.kind]
 
 		item_update(rules, player^, item, def, dt)
+		item.x = clamp(item.x, 0, max(0, screen.x - item.width))
 
 		hidden_until_ratio, has_hidden_rule := rules.item_hidden_until_screen_ratio.?
 
-		if item.hidden && has_hidden_rule && item.y > screen_y * hidden_until_ratio {
+		if item.hidden && has_hidden_rule && item.y > screen.y * hidden_until_ratio {
 			item.hidden = false
 		}
 
@@ -500,7 +501,7 @@ item_pool_update :: proc(
 			}
 		}
 		// Item can be leaving the screen
-		is_offscreen := item.y + item.height / 2 > screen_y
+		is_offscreen := item.y + item.height / 2 > screen.y
 		// Reconciliate into a terminal state/outcome
 		outcome, is_terminal := item_outcome(item^, def.effect, catcher != nil, is_offscreen).?
 

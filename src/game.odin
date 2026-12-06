@@ -216,7 +216,7 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameUpdat
 		player,
 		session.item_catalog,
 		&session.item_pool,
-		screen.y,
+		screen,
 		dt,
 		session.ai_players[:] if session.rules.final_mode else nil,
 	)
