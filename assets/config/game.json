@@ -17,6 +17,12 @@
       "sprite": "bg-window",
       "width": 200,
       "height": 200
+    },
+    {
+      "kind": "whiteboard",
+      "sprite": "whiteboard",
+      "width": 288,
+      "height": 144
     }
   ],
   "cards": {
@@ -145,25 +151,25 @@
       "kind": "prestige",
       "title": "Prestige",
       "description": "Bonus points for big-name company opportunities.",
-      "sprite": "item-neutral"
+      "sprite": "item-good-faang"
     },
     {
       "kind": "tech-stack",
       "title": "Interesting Tech",
       "description": "Bonus points for opportunities with a hot tech stack.",
-      "sprite": "item-neutral"
+      "sprite": "item-good-stack"
     },
     {
       "kind": "compensation",
       "title": "Compensation",
       "description": "Bonus points for higher-paying opportunities.",
-      "sprite": "item-neutral"
+      "sprite": "item-good-money"
     },
     {
       "kind": "remote-work",
       "title": "Remote",
       "description": "Bonus points for remote-friendly opportunities.",
-      "sprite": "item-neutral"
+      "sprite": "item-good-remote"
     },
     {
       "kind": "add-pet-project",
@@ -235,7 +241,7 @@
       "kind": "blind-application",
       "title": "Blind Application",
       "description": "Hide parts of the application flow.",
-      "sprite": "item-neutral"
+      "sprite": "effects-blind-application"
     },
     {
       "kind": "give-up",
@@ -247,7 +253,7 @@
       "kind": "recruiter-spam",
       "title": "Recruiter Spam",
       "description": "Flood the field with distractions.",
-      "sprite": "item-neutral"
+      "sprite": "effects-recruiter-spam"
     },
     {
       "kind": "imposter-syndrome",
@@ -321,17 +327,17 @@
     },
     {
       "kind": "big-money",
-      "sprite": "test-item-good-normal",
+      "sprite": "item-good-money",
       "shape": "rect",
       "width": 64,
-      "height": 64,
+      "height": 80,
       "weight": 2,
       "is_good": true,
       "points": 300
     },
     {
       "kind": "remote",
-      "sprite": "test-item-good-normal",
+      "sprite": "item-good-remote",
       "shape": "rect",
       "width": 64,
       "height": 64,
@@ -341,8 +347,8 @@
     },
     {
       "kind": "rejection",
-      "sprite": "test-item-bad",
-      "shape": "rect",
+      "sprite": "item-bad-rejection",
+      "shape": "circle",
       "width": 64,
       "height": 64,
       "weight": 1,
@@ -351,8 +357,8 @@
     },
     {
       "kind": "ignore",
-      "sprite": "test-item-bad",
-      "shape": "rect",
+      "sprite": "item-bad-ignore",
+      "shape": "circle",
       "width": 64,
       "height": 64,
       "weight": 1,
