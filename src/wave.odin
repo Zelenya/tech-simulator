@@ -23,11 +23,14 @@ wave_menu_init :: proc(
 ) -> WaveMenu(Difficulty) {
 	menu: WaveMenu(Difficulty)
 	for settings, kind in difficulties {
-		append(&menu.cards, WaveMenuCard(Difficulty){
-			kind = kind,
-			title = settings.label,
-			sprite = settings.sprite,
-		})
+		append(
+			&menu.cards,
+			WaveMenuCard(Difficulty) {
+				kind = kind,
+				title = settings.label,
+				sprite = settings.sprite,
+			},
+		)
 	}
 	wave_menu_layout(&menu, cards_config)
 	return menu
@@ -37,12 +40,15 @@ wave_modifier_init :: proc(config: GameConfig, wave: int) -> WaveMenu(ModifierKi
 	menu: WaveMenu(ModifierKind)
 	for option in modifiers_pick(config, wave) {
 		def := config.modifiers.by_kind[option]
-		append(&menu.cards, WaveMenuCard(ModifierKind){
-			kind        = option,
-			title       = def.title,
-			description = def.description,
-			sprite      = def.sprite,
-		})
+		append(
+			&menu.cards,
+			WaveMenuCard(ModifierKind) {
+				kind = option,
+				title = def.title,
+				description = def.description,
+				sprite = def.sprite,
+			},
+		)
 	}
 	wave_menu_layout(&menu, config.cards)
 	return menu
@@ -89,91 +95,63 @@ wave_menu_update :: proc($Kind: typeid, menu: ^WaveMenu(Kind)) -> Maybe(Kind) {
 	return nil
 }
 
-// TODO: change the order: make description central and move image next to the title
 wave_menu_draw :: proc(
 	$Kind: typeid,
 	cards_config: CardsConfig,
 	fonts_config: FontsConfig,
 	menu: WaveMenu(Kind),
 ) {
-	title_font := fonts_config.by_kind[.H1]
-	description_font := fonts_config.by_kind[.P]
-
-	for option, i in menu.cards {
-		source := k2.get_texture_rect(cards_config.sprite)
-		k2.draw_texture_fit(cards_config.sprite, source, option.card)
-
-		color := k2.GREEN if i == menu.selected else k2.BLACK
-		if i == menu.selected {
-			k2.draw_rect_outline(option.card, 5, k2.color_alpha(color, 200))
-		}
-
-		// TODO: Could recalculate with just margin, remove width
-		title_text_width := cards_config.width - cards_config.title_box.x_margin * 2
-		// TODO: Should be done ones, not on each draw
-		title_text, title_font_size, title_text_size := fit_text_into_box(
-			option.title,
-			title_text_width,
-			cards_config.title_box.height,
-			title_font.font,
-			title_font.size,
-		)
-		box_position :=
-			k2.rect_top_left(option.card) +
-			{cards_config.title_box.x_margin, cards_config.title_box.top_y}
-		box_size := k2.Vec2{title_text_width, cards_config.title_box.height}
-		title_pos := box_position + box_size / 2 - title_text_size / 2
-		k2.draw_text(title_text, title_pos, title_font_size, k2.BLACK, title_font.font)
-
-		pic_source := k2.get_texture_rect(option.sprite)
-		pic_top := cards_config.title_box.top_y + cards_config.title_box.height
-		pic_bottom := option.card.h + cards_config.description_box.bottom_y
-		// TODO: Hacky margin, it needs it's own one, or generic one
-		pic_width :=
-			option.card.w -
-			max(cards_config.title_box.x_margin, cards_config.description_box.x_margin) * 2
-		gap: f32 = 20
-		pic_height := pic_bottom - pic_top - (gap * 2)
-		scale := min(pic_width / pic_source.w, pic_height / pic_source.h)
-		// Whole-pixel scaling keeps the illustrations crisp without stretching them.
-		if scale >= 1 do scale = math.floor(scale)
-		// TODO: Need to move this to config (and all the calculations need to be done once anyway)
-		if scale > 0 {
-			width := pic_source.w * scale
-			height := pic_source.h * scale
-			pic_rect := k2.Rect {
-				x = math.floor(option.card.x + (option.card.w - width) / 2),
-				y = math.floor(option.card.y + (pic_top + pic_bottom - height) / 2),
-				w = width,
-				h = height,
-			}
-			k2.draw_texture_fit(option.sprite, pic_source, pic_rect)
-		}
-
-		description_text_width := cards_config.width - cards_config.description_box.x_margin * 2
-		// TODO: Should be done once, not on each draw
-		description_text, description_font_size, description_text_size := fit_text_into_box(
-			option.description,
-			description_text_width,
-			cards_config.description_box.height,
-			description_font.font,
-			description_font.size,
-		)
-		desc_box_position :=
-			k2.rect_bottom_left(option.card) +
-			{cards_config.description_box.x_margin, cards_config.description_box.bottom_y}
-		desc_box_size := k2.Vec2{description_text_width, cards_config.description_box.height}
-		description_pos := desc_box_position + desc_box_size / 2 - description_text_size / 2
-		k2.draw_text(
-			description_text,
-			description_pos,
-			description_font_size,
-			k2.BLACK,
-			description_font.font,
-		)
+	for _, i in menu.cards {
+		wave_card_draw(menu, i, cards_config, fonts_config)
 	}
 }
 
+@(private = "file")
+wave_card_draw :: proc(
+	menu: WaveMenu($Kind),
+	index: int,
+	config: CardsConfig,
+	fonts: FontsConfig,
+) {
+	card := menu.cards[index]
+	face := card.card
+	source := k2.get_texture_rect(config.sprite)
+	k2.draw_texture_fit(config.sprite, source, face)
+	if index == menu.selected do k2.draw_rect_outline(face, 5, k2.color_alpha(k2.GREEN, 200))
+
+	// TODO: Move the illustration beside the title and center the description.
+	title := k2.rect_shrink(face, config.title_box.x_margin, 0)
+	title.y += config.title_box.top_y
+	title.h = config.title_box.height
+	description := k2.rect_shrink(face, config.description_box.x_margin, 0)
+	description.y += face.h + config.description_box.bottom_y
+	description.h = config.description_box.height
+	wave_card_draw_text(card.title, title, fonts.by_kind[.H1])
+
+	GAP :: 20
+	art := k2.get_texture_rect(card.sprite)
+	top := title.y + title.h
+	scale := min(min(title.w, description.w) / art.w, (description.y - top - 2 * GAP) / art.h)
+	// Whole-pixel scaling keeps the illustrations crisp without stretching them.
+	if scale >= 1 do scale = math.floor(scale)
+	if scale > 0 {
+		size := k2.Vec2{art.w, art.h} * scale
+		x := math.floor(face.x + (face.w - size.x) / 2)
+		y := math.floor(top + (description.y - top - size.y) / 2)
+		k2.draw_texture_fit(card.sprite, art, k2.rect_from_pos_size({x, y}, size))
+	}
+
+	wave_card_draw_text(card.description, description, fonts.by_kind[.P])
+}
+
+@(private = "file")
+wave_card_draw_text :: proc(text: string, box: k2.Rect, font: FontConfig) {
+	// TODO: Fit the text once when the menu is laid out.
+	wrapped, size, bounds := fit_text_into_box(text, box.w, box.h, font.font, font.size)
+	k2.draw_text(wrapped, k2.rect_center(box) - bounds / 2, size, k2.BLACK, font.font)
+}
+
+@(private = "file")
 MIN_FONT_SIZE :: 2
 
 // TODO: Consider passing `wrap` bool flag

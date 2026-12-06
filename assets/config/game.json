@@ -406,6 +406,14 @@
     {
       "kind": "wave-next",
       "sound": "wave-next"
+    },
+    {
+      "kind": "card-deal",
+      "sound": "card-deal"
+    },
+    {
+      "kind": "card-hover",
+      "sound": "card-hover"
     }
   ],
   "waves": [

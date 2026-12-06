@@ -266,6 +266,8 @@ SoundKind :: enum {
 	CatchDull,
 	GameOver,
 	WaveNext,
+	CardDeal,
+	CardHover,
 }
 
 SoundsConfig :: struct {
@@ -1064,13 +1066,8 @@ parse_sound_config :: proc(
 		map_insert(&by_kind, kind, sound_value)
 	}
 
-	if !(.CatchGood in by_kind) ||
-	   !(.CatchBad in by_kind) ||
-	   !(.CatchDull in by_kind) ||
-	   !(.GameOver in by_kind) ||
-	   !(.WaveNext in by_kind) {
-		return config,
-			"Invalid sounds config: catch-good, catch-bad, catch-dull, game-over, and wave-next are required"
+	for name, kind in SOUND_NAMES {
+		if !(kind in by_kind) do return config, fmt.tprintf("Invalid sounds config: missing '%v'", name)
 	}
 
 	return SoundsConfig{by_kind = by_kind}, nil
@@ -1215,18 +1212,20 @@ background_kind_from_string :: proc(raw: string) -> Maybe(BackgroundKind) {
 	return nil
 }
 
+@(private = "file")
+SOUND_NAMES := [SoundKind]string {
+	.CatchBad   = "catch-bad",
+	.CatchGood  = "catch-good",
+	.CatchDull  = "catch-dull",
+	.GameOver   = "game-over",
+	.WaveNext   = "wave-next",
+	.CardDeal   = "card-deal",
+	.CardHover  = "card-hover",
+}
+
 sound_kind_from_string :: proc(raw: string) -> Maybe(SoundKind) {
-	switch raw {
-	case "catch-bad":
-		return .CatchBad
-	case "catch-good":
-		return .CatchGood
-	case "catch-dull":
-		return .CatchDull
-	case "game-over":
-		return .GameOver
-	case "wave-next":
-		return .WaveNext
+	for name, kind in SOUND_NAMES {
+		if raw == name do return kind
 	}
 	return nil
 }
