@@ -271,7 +271,7 @@ item_update :: proc(rules: GameRules, player: Player, item: ^Item, def: ItemDef,
 
 	if item_is_good(def) && rules.good_catch_magnet > 1 {
 		dir := player.x - item.x
-		item.x += dir * rules.good_catch_magnet * dt
+		item.x += dir * min(rules.good_catch_magnet * dt, 1)
 	}
 }
 
