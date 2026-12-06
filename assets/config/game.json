@@ -340,7 +340,7 @@
       "sprite": "item-good-remote",
       "shape": "rect",
       "width": 64,
-      "height": 64,
+      "height": 80,
       "weight": 2,
       "is_good": true,
       "points": 300

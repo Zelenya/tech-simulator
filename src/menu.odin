@@ -277,7 +277,7 @@ menu_buttons :: proc(
 	button_font := fonts.by_kind[.P]
 	subtitle_size: k2.Vec2
 	if subtitle != "" {
-		subtitle_size = k2.measure_text(subtitle, f32(button_font.size), button_font.font)
+		subtitle_size = k2.measure_text(subtitle, button_font.size, button_font.font)
 		header_size.y += SUBTITLE_GAP + subtitle_size.y
 	}
 	row_sizes: [N]k2.Vec2
@@ -310,7 +310,7 @@ menu_buttons :: proc(
 		position :=
 			heading_position +
 			{(header_size.x - subtitle_size.x) / 2, header_size.y - subtitle_size.y}
-		k2.draw_text(subtitle, position, f32(button_font.size), k2.BLACK, button_font.font)
+		k2.draw_text(subtitle, position, button_font.size, k2.BLACK, button_font.font)
 	}
 	for button, i in buttons {
 		menu_button_draw(
@@ -343,7 +343,7 @@ menu_slider_draw :: proc(
 	percent: int,
 	selected: bool,
 ) {
-	size := f32(font.size)
+	size := font.size
 	value := fmt.tprintf("%d%%", percent)
 	value_width := k2.measure_text(value, size, font.font).x
 	k2.draw_text(label, k2.rect_top_left(row), size, k2.BLACK, font.font)
@@ -397,7 +397,7 @@ menu_button_draw :: proc(
 	k2.draw_rect(box, k2.WHITE if enabled else k2.LIGHT_GRAY)
 	if selected && enabled do k2.draw_rect_outline(box, 5, k2.color_alpha(k2.GREEN, 200))
 	center := k2.rect_center(box)
-	size := f32(font.size)
+	size := font.size
 	position := center - k2.measure_text(label, size, font.font) / 2
 	k2.draw_text(label, position, size, k2.BLACK if enabled else k2.DARK_GRAY, font.font)
 }

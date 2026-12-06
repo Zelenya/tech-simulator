@@ -57,6 +57,7 @@ BackgroundKind :: enum {
 	Floor,
 	Wall,
 	Window,
+	Whiteboard,
 }
 
 BackgroundConfig :: struct {
@@ -155,7 +156,7 @@ FontsConfig :: struct {
 FontConfigData :: struct($Kind, $Font: typeid) {
 	kind: Kind,
 	font: Font,
-	size: int,
+	size: f32,
 }
 
 FontConfigRaw :: FontConfigData(string, string)
@@ -593,42 +594,41 @@ parse_background_config :: proc(
 		return {}, "Invalid background config: background must be non-empty"
 	}
 
-	pieces := make(map[BackgroundKind]BackgroundPieceConfig, allocator)
-	config.pieces = pieces
+	config.pieces = make(map[BackgroundKind]BackgroundPieceConfig, allocator)
 	for piece in raw {
 		kind, kind_ok := background_kind_from_string(piece.kind).?
 		if !kind_ok do return config, fmt.tprintf("Invalid background config: unknown piece kind '%v'", piece.kind)
-		if kind in pieces do return config, fmt.tprintf("Invalid background config: duplicate piece kind '%v'", piece.kind)
-		def, parse_err := parse_background_piece_def(piece)
-		if message, failed := parse_err.?; failed do return config, message
-		map_insert(&pieces, def.kind, def)
+		if kind in config.pieces do return config, fmt.tprintf("Invalid background config: duplicate piece kind '%v'", piece.kind)
+		if piece.width <= 0 || piece.height <= 0 {
+			return config, fmt.tprintf(
+				"Invalid background config: '%v' width and height must be positive",
+				piece.kind,
+			)
+		}
+
+		sprite, load_err := load_texture_from(piece.sprite)
+		if load_err != nil do return config, load_err
+		map_insert(
+			&config.pieces,
+			kind,
+			BackgroundPieceConfig {
+				kind = kind,
+				sprite = sprite,
+				width = piece.width,
+				height = piece.height,
+			},
+		)
 	}
 
-	if !(.Floor in pieces) || !(.Wall in pieces) || !(.Window in pieces) {
-		return config, "Invalid background config: floor, wall, and window pieces are required"
+	if .Floor not_in config.pieces ||
+	   .Wall not_in config.pieces ||
+	   .Window not_in config.pieces ||
+	   .Whiteboard not_in config.pieces {
+		return config,
+			"Invalid background config: floor, wall, window, and whiteboard pieces are required"
 	}
 
-	return BackgroundConfig{pieces}, nil
-}
-
-parse_background_piece_def :: proc(
-	raw: BackgroundPieceConfigRaw,
-) -> (
-	config: BackgroundPieceConfig,
-	err: Maybe(string),
-) {
-	kind, kind_ok := background_kind_from_string(raw.kind).?
-	if !kind_ok {
-		return {}, fmt.tprintf("Invalid background config: unknown piece kind '%v'", raw.kind)
-	}
-	sprite := load_texture_from(raw.sprite) or_return
-	return BackgroundPieceConfig {
-			kind = kind,
-			sprite = sprite,
-			width = raw.width,
-			height = raw.height,
-		},
-		nil
+	return config, nil
 }
 
 parse_cards_config :: proc(config: CardsConfigRaw) -> (parsed: CardsConfig, err: Maybe(string)) {
@@ -1124,7 +1124,7 @@ parse_waves_config :: proc(
 	return local_config, nil
 }
 
-load_font_from :: proc(font_name: string, size: int) -> (font: k2.Font, err: Maybe(string)) {
+load_font_from :: proc(font_name: string, size: f32) -> (font: k2.Font, err: Maybe(string)) {
 	// TODO: This won't work from the bin (or any non root dir)
 	path := asset_path_required(
 		strings.concatenate({"fonts/", font_name, ".ttf"}, context.temp_allocator),
@@ -1136,7 +1136,7 @@ load_font_from :: proc(font_name: string, size: int) -> (font: k2.Font, err: May
 		context.temp_allocator,
 	)
 
-	font = k2.load_static_font_from_file(path, f32(size), font_codepoints)
+	font = k2.load_static_font_from_file(path, size, font_codepoints)
 	if font == k2.FONT_NONE do return {}, fmt.tprintf("Failed to load font '%v'", path)
 	return font, nil
 }
@@ -1209,6 +1209,8 @@ background_kind_from_string :: proc(raw: string) -> Maybe(BackgroundKind) {
 		return .Wall
 	case "window":
 		return .Window
+	case "whiteboard":
+		return .Whiteboard
 	}
 	return nil
 }

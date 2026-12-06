@@ -123,7 +123,7 @@ wave_menu_draw :: proc(
 			{cards_config.title_box.x_margin, cards_config.title_box.top_y}
 		box_size := k2.Vec2{title_text_width, cards_config.title_box.height}
 		title_pos := box_position + box_size / 2 - title_text_size / 2
-		k2.draw_text(title_text, title_pos, f32(title_font_size), k2.BLACK, title_font.font)
+		k2.draw_text(title_text, title_pos, title_font_size, k2.BLACK, title_font.font)
 
 		pic_source := k2.get_texture_rect(option.sprite)
 		pic_top := cards_config.title_box.top_y + cards_config.title_box.height
@@ -167,7 +167,7 @@ wave_menu_draw :: proc(
 		k2.draw_text(
 			description_text,
 			description_pos,
-			f32(description_font_size),
+			description_font_size,
 			k2.BLACK,
 			description_font.font,
 		)
@@ -182,10 +182,10 @@ fit_text_into_box :: proc(
 	text: string,
 	w, h: f32,
 	font: k2.Font,
-	initial_size: int,
+	initial_size: f32,
 ) -> (
 	string,
-	int,
+	f32,
 	k2.Vec2,
 ) {
 	size := max(initial_size, MIN_FONT_SIZE)
@@ -198,12 +198,12 @@ fit_text_into_box :: proc(
 			return wrapped, size, wrapped_size
 		}
 
-		size -= 1
+		size = max(MIN_FONT_SIZE, size - 1)
 	}
 }
 
 // TODO: Should it short-circuit if it overflows on h mid-way?
-wrap_text :: proc(text: string, w: f32, font: k2.Font, size: int) -> (string, k2.Vec2) {
+wrap_text :: proc(text: string, w: f32, font: k2.Font, size: f32) -> (string, k2.Vec2) {
 	remaining := text
 	wrapped_text: string
 	wrapped_text_size: k2.Vec2
@@ -213,7 +213,7 @@ wrap_text :: proc(text: string, w: f32, font: k2.Font, size: int) -> (string, k2
 			{wrapped_text, len(wrapped_text) > 0 ? " " : "", word},
 			context.temp_allocator,
 		)
-		candidate_size := k2.measure_text(candidate, f32(size), font)
+		candidate_size := k2.measure_text(candidate, size, font)
 
 		// If doesn't fit width-wise, try with this word on the next line
 		if candidate_size.x <= w {
@@ -221,7 +221,7 @@ wrap_text :: proc(text: string, w: f32, font: k2.Font, size: int) -> (string, k2
 			wrapped_text_size = candidate_size
 		} else {
 			wrapped_text = strings.concatenate({wrapped_text, "\n", word}, context.temp_allocator)
-			wrapped_text_size = k2.measure_text(wrapped_text, f32(size), font)
+			wrapped_text_size = k2.measure_text(wrapped_text, size, font)
 		}
 	}
 

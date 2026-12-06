@@ -6,6 +6,9 @@ import "core:container/queue"
 import "core:fmt"
 import "core:math"
 
+TUTORIAL_DURATION :: 4.5
+TUTORIAL_FADE_DURATION :: 0.5
+
 GameRules :: struct {
 	good_catch_magnet:              f32,
 	good_catch_margin:              f32,
@@ -93,6 +96,7 @@ Session :: struct {
 	lives:          i8,
 	wave_timer:     f32,
 	elapsed_time:   f32,
+	tutorial_timer: f32,
 }
 
 game_init :: proc(
@@ -196,6 +200,7 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameUpdat
 	}
 	session.wave_timer += dt
 	session.elapsed_time += dt
+	session.tutorial_timer = max(0, session.tutorial_timer - dt)
 
 	if !wave_ended do game_update_field(config, session, screen, dt)
 	modifier_system_update(config.modifier_effects, &session.modifiers, dt)
@@ -371,7 +376,7 @@ game_draw :: proc(config: GameConfig, session: Session) {
 	screen := game_screen_size()
 
 	// all the main elements
-	game_background_draw(config.background)
+	game_background_draw(config, session.tutorial_timer)
 	effects_draw_floor(session.effects)
 	if session.rules.final_mode {
 		for ai_player in session.ai_players do player_draw(ai_player, config.player)
@@ -415,17 +420,19 @@ game_draw :: proc(config: GameConfig, session: Session) {
 	k2.draw_text(combo, {config.hud.margin, config.hud.margin + 20}, 20, k2.BLACK)
 }
 
-game_background_draw :: proc(config: BackgroundConfig) {
+game_background_draw :: proc(config: GameConfig, tutorial_timer: f32) {
 	screen := game_screen_size()
-	floor := config.pieces[.Floor]
-	wall := config.pieces[.Wall]
-	window := config.pieces[.Window]
+	floor := config.background.pieces[.Floor]
+	wall := config.background.pieces[.Wall]
+	window := config.background.pieces[.Window]
+	whiteboard := config.background.pieces[.Whiteboard]
+	floor_y := screen.y - floor.height
 
 	floor_cols := int(screen.x / floor.width) + 1
 	for x in 0 ..< floor_cols {
 		rect := k2.Rect {
 			x = f32(x) * floor.width,
-			y = screen.y - floor.height,
+			y = floor_y,
 			w = floor.width,
 			h = floor.height,
 		}
@@ -433,9 +440,9 @@ game_background_draw :: proc(config: BackgroundConfig) {
 	}
 
 	wall_cols := int(screen.x / wall.width) + 1
-	wall_rows := int((screen.y - floor.height) / wall.height) + 1
+	wall_rows := int(floor_y / wall.height) + 1
 	for row in 0 ..< wall_rows {
-		y := screen.y - floor.height - wall.height - f32(row) * wall.height
+		y := floor_y - wall.height - f32(row) * wall.height
 		for x in 0 ..< wall_cols {
 			rect := k2.Rect {
 				x = f32(x) * wall.width,
@@ -455,7 +462,32 @@ game_background_draw :: proc(config: BackgroundConfig) {
 			w = window.width,
 			h = window.height,
 		}
-
 		k2.draw_texture_fit(window.sprite, k2.get_texture_rect(window.sprite), window_rect)
+	}
+
+	WHITEBOARD_MARGIN :: 24
+	board := k2.Rect {
+		x = WHITEBOARD_MARGIN,
+		y = floor_y - whiteboard.height - WHITEBOARD_MARGIN,
+		w = whiteboard.width,
+		h = whiteboard.height,
+	}
+	k2.draw_texture_fit(whiteboard.sprite, k2.get_texture_rect(whiteboard.sprite), board)
+	if tutorial_timer > 0 do game_tutorial_draw(board, config.fonts.by_kind[.P], tutorial_timer)
+}
+
+@(private = "file")
+game_tutorial_draw :: proc(board: k2.Rect, font_config: FontConfig, time_left: f32) {
+	alpha := u8(255 * min(1, time_left / TUTORIAL_FADE_DURATION))
+	text_size := board.h / 4 // TODO: Need to do smarter wrap here
+	center := k2.rect_center(board)
+	lines := [?]struct {
+		label: string,
+		ink:   k2.Color,
+	}{{"Catch green.", k2.DARK_GREEN}, {"Dodge red.", k2.DARK_RED}}
+	for line, i in lines {
+		line_center := center + k2.Vec2{0, (f32(i) - 0.5) * text_size * 1.3}
+		pos := line_center - k2.measure_text(line.label, text_size, font_config.font) / 2
+		k2.draw_text(line.label, pos, text_size, k2.color_alpha(line.ink, alpha), font_config.font)
 	}
 }

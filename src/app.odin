@@ -147,6 +147,7 @@ app_frame :: proc(
 		choice, picked := (wave_menu_update(Difficulty, &scene) if !back else nil).?
 		if picked {
 			session^ = game_init(allocator, config, choice)
+			session.tutorial_timer = TUTORIAL_DURATION
 			app.scene = PlayingScreen{}
 		} else {
 			wave_menu_draw(Difficulty, config.cards, config.fonts, scene)
