@@ -143,9 +143,9 @@ app_frame :: proc(
 		return app_menu_action(app, action, config, allocator)
 
 	case WaveMenu(Difficulty):
-		escape := k2.key_went_down(.Escape)
+		escape := scene.pick_elapsed == nil && k2.key_went_down(.Escape)
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
-		wave_menu_draw(Difficulty, config.cards, config.fonts, scene)
+		wave_menu_draw(config.cards, config.fonts, scene)
 		if picked {
 			session^ = game_init(allocator, config, choice)
 			session.tutorial_timer = TUTORIAL_DURATION
@@ -155,9 +155,9 @@ app_frame :: proc(
 		}
 
 	case WaveMenu(ModifierKind):
-		escape := k2.key_went_down(.Escape)
+		escape := scene.pick_elapsed == nil && k2.key_went_down(.Escape)
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
-		wave_menu_draw(ModifierKind, config.cards, config.fonts, scene)
+		wave_menu_draw(config.cards, config.fonts, scene)
 		if picked {
 			wave_next(config, session, choice)
 			app.scene = PlayingScreen{}
