@@ -141,15 +141,66 @@ menu_gameover :: proc(
 	score: u32,
 	run_saved: bool,
 ) -> MenuAction {
+	PAPER_SIZE :: k2.Vec2{840, 340}
+	OUTER_MARGIN :: 24
+
+	APPLY_AGAIN :: MenuButton{"apply again", .NewRun}
 	when ODIN_DEBUG {
-		buttons := [?]MenuButton{{"retry", .NewRun}, {"save to history", .SaveRun}}
+		buttons := [?]MenuButton{APPLY_AGAIN, {"save to history", .SaveRun}}
 		if run_saved do buttons[1] = {"saved", .NoAction}
 	} else {
-		buttons := [?]MenuButton{{"retry", .NewRun}}
+		buttons := [?]MenuButton{APPLY_AGAIN}
 	}
-	score_label := fmt.tprintf("score: %d", score)
-	action := menu_buttons(fonts, selection, "game over", buttons, subtitle = score_label)
+
+	screen := game_screen_size()
+	if screen.x <= 0 || screen.y <= 0 do return .NoAction
+
+	paper_size := PAPER_SIZE
+	paper_size.x = clamp(screen.x - 2 * OUTER_MARGIN, MENU_BUTTON_SIZE.x, PAPER_SIZE.x)
+	position, rows := menu_button_layout(paper_size, len(buttons))
+	menu_draw_rejection_letter(k2.rect_from_pos_size(position, paper_size), fonts, score)
+	action := menu_button_rows(fonts.by_kind[.P], selection, buttons, rows)
 	return .NewRun if k2.key_went_down(.R) else action
+}
+
+@(private = "file")
+menu_draw_rejection_letter :: proc(paper: k2.Rect, fonts: FontsConfig, score: u32) {
+	STATIONERY :: k2.Color{255, 250, 237, 255}
+	INK :: k2.Color{52, 45, 49, 255}
+	LETTERHEAD :: k2.Color{126, 55, 66, 255}
+	SHADOW_OFFSET :: 6
+	SHADOW_ALPHA :: 52
+	PAPER_PADDING :: k2.Vec2{40, 32}
+	MASTHEAD_SIZE :: 20
+
+	BODY ::
+		"Thank you for your interest in joining our team.\n" +
+		"We've decided to move forward with another candidate.\n\n" +
+		"If another role catches your eye, please apply again.\n\n" +
+		"Best regards,\n" +
+		"The Hiring Team"
+
+	shadow := paper
+	shadow.x += SHADOW_OFFSET
+	shadow.y += SHADOW_OFFSET
+	k2.draw_rect(shadow, k2.color_alpha(INK, SHADOW_ALPHA))
+	k2.draw_rect(paper, STATIONERY)
+	content := k2.rect_shrink(paper, PAPER_PADDING.x, PAPER_PADDING.y)
+
+	heading := fonts.by_kind[.H1]
+	font := fonts.by_kind[.P]
+	masthead := k2.rect_cut_top(&content, 24, 0)
+	k2.draw_text("CV CATCHER", k2.rect_top_left(masthead), MASTHEAD_SIZE, LETTERHEAD, heading.font)
+	score_label := fmt.tprintf("Final score: %d", score)
+	score_width := k2.measure_text(score_label, MASTHEAD_SIZE, font.font).x
+	score_position := k2.rect_top_right(masthead) - k2.Vec2{score_width, 0}
+	k2.draw_text(score_label, score_position, MASTHEAD_SIZE, INK, font.font)
+	k2.draw_rect(k2.rect_cut_top(&content, 3, 8), LETTERHEAD)
+
+	k2.rect_cut_top(&content, 24, 0)
+	bounds := k2.measure_text(BODY, font.size, font.font)
+	size := font.size * min(1, content.w / bounds.x, content.h / bounds.y)
+	k2.draw_text(BODY, k2.rect_top_left(content), size, INK, font.font)
 }
 
 @(private = "file")
@@ -269,20 +320,31 @@ menu_buttons :: proc(
 	selection: ^MenuRowIndex,
 	heading: string,
 	buttons: [$N]MenuButton,
-	subtitle := "",
 ) -> MenuAction {
-	SUBTITLE_GAP :: 8
-
 	header_size := k2.measure_text(heading, MENU_TITLE_SIZE, fonts.title_font)
-	button_font := fonts.by_kind[.P]
-	subtitle_size: k2.Vec2
-	if subtitle != "" {
-		subtitle_size = k2.measure_text(subtitle, button_font.size, button_font.font)
-		header_size.y += SUBTITLE_GAP + subtitle_size.y
-	}
-	row_sizes: [N]k2.Vec2
-	for &size in row_sizes do size = MENU_BUTTON_SIZE
-	heading_position, rows := menu_layout(header_size, row_sizes)
+	heading_position, rows := menu_button_layout(header_size, N)
+	k2.draw_text(heading, heading_position, MENU_TITLE_SIZE, k2.BLACK, fonts.title_font)
+	return menu_button_rows(fonts.by_kind[.P], selection, buttons, rows)
+}
+
+@(private = "file")
+menu_button_layout :: proc(
+	header_size: k2.Vec2,
+	$N: int,
+) -> (
+	heading_position: k2.Vec2,
+	rows: [N]k2.Rect,
+) {
+	return menu_layout(header_size, [N]k2.Vec2{0 ..< N = MENU_BUTTON_SIZE})
+}
+
+@(private = "file")
+menu_button_rows :: proc(
+	button_font: FontConfig,
+	selection: ^MenuRowIndex,
+	buttons: [$N]MenuButton,
+	rows: [N]k2.Rect,
+) -> MenuAction {
 	mouse := game_mouse_position()
 	hovered: Maybe(MenuRowIndex)
 	for row, i in rows {
@@ -305,13 +367,6 @@ menu_buttons :: proc(
 		selection^ = row_index
 	}
 
-	k2.draw_text(heading, heading_position, MENU_TITLE_SIZE, k2.BLACK, fonts.title_font)
-	if subtitle != "" {
-		position :=
-			heading_position +
-			{(header_size.x - subtitle_size.x) / 2, header_size.y - subtitle_size.y}
-		k2.draw_text(subtitle, position, button_font.size, k2.BLACK, button_font.font)
-	}
 	for button, i in buttons {
 		menu_button_draw(
 			button.label,
