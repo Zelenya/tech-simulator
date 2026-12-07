@@ -166,7 +166,6 @@ menu_gameover :: proc(
 @(private = "file")
 menu_draw_rejection_letter :: proc(paper: k2.Rect, fonts: FontsConfig, score: u32) {
 	STATIONERY :: k2.Color{255, 250, 237, 255}
-	INK :: k2.Color{52, 45, 49, 255}
 	LETTERHEAD :: k2.Color{126, 55, 66, 255}
 	SHADOW_OFFSET :: 6
 	SHADOW_ALPHA :: 52
@@ -183,7 +182,7 @@ menu_draw_rejection_letter :: proc(paper: k2.Rect, fonts: FontsConfig, score: u3
 	shadow := paper
 	shadow.x += SHADOW_OFFSET
 	shadow.y += SHADOW_OFFSET
-	k2.draw_rect(shadow, k2.color_alpha(INK, SHADOW_ALPHA))
+	k2.draw_rect(shadow, k2.color_alpha(LETTER_INK, SHADOW_ALPHA))
 	k2.draw_rect(paper, STATIONERY)
 	content := k2.rect_shrink(paper, PAPER_PADDING.x, PAPER_PADDING.y)
 
@@ -194,13 +193,13 @@ menu_draw_rejection_letter :: proc(paper: k2.Rect, fonts: FontsConfig, score: u3
 	score_label := fmt.tprintf("Final score: %d", score)
 	score_width := k2.measure_text(score_label, MASTHEAD_SIZE, font.font).x
 	score_position := k2.rect_top_right(masthead) - k2.Vec2{score_width, 0}
-	k2.draw_text(score_label, score_position, MASTHEAD_SIZE, INK, font.font)
+	k2.draw_text(score_label, score_position, MASTHEAD_SIZE, LETTER_INK, font.font)
 	k2.draw_rect(k2.rect_cut_top(&content, 3, 8), LETTERHEAD)
 
 	k2.rect_cut_top(&content, 24, 0)
 	bounds := k2.measure_text(BODY, font.size, font.font)
 	size := font.size * min(1, content.w / bounds.x, content.h / bounds.y)
-	k2.draw_text(BODY, k2.rect_top_left(content), size, INK, font.font)
+	k2.draw_text(BODY, k2.rect_top_left(content), size, LETTER_INK, font.font)
 }
 
 @(private = "file")

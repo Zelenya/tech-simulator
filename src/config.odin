@@ -76,27 +76,16 @@ BackgroundPieceConfig :: BackgroundPieceConfigData(BackgroundKind, k2.Texture)
 
 CardsConfigData :: struct($Sprite: typeid) {
 	gap:             f32,
+	title_line_gap:  f32,
 	sprite:          Sprite,
-	width:           f32,
-	height:          f32,
-	title_box:       TitleTextBoxConfig,
-	description_box: DescriptionTextBoxConfig,
+	scale:           f32,
+	icon_box:        k2.Rect,
+	title_box:       k2.Rect,
+	description_box: k2.Rect,
 }
 
 CardsConfigRaw :: CardsConfigData(string)
 CardsConfig :: CardsConfigData(k2.Texture)
-
-TitleTextBoxConfig :: struct {
-	x_margin: f32,
-	top_y:    f32,
-	height:   f32,
-}
-
-DescriptionTextBoxConfig :: struct {
-	x_margin: f32,
-	bottom_y: f32,
-	height:   f32,
-}
 
 DifficultyConfigData :: struct($Kind, $Sprite: typeid) {
 	kind:           Kind,
@@ -637,9 +626,10 @@ parse_cards_config :: proc(config: CardsConfigRaw) -> (parsed: CardsConfig, err:
 	sprite := load_texture_from(config.sprite) or_return
 	return CardsConfig {
 			gap = config.gap,
+			title_line_gap = config.title_line_gap,
 			sprite = sprite,
-			width = config.width,
-			height = config.height,
+			scale = config.scale,
+			icon_box = config.icon_box,
 			title_box = config.title_box,
 			description_box = config.description_box,
 		},
@@ -1214,13 +1204,13 @@ background_kind_from_string :: proc(raw: string) -> Maybe(BackgroundKind) {
 
 @(private = "file")
 SOUND_NAMES := [SoundKind]string {
-	.CatchBad   = "catch-bad",
-	.CatchGood  = "catch-good",
-	.CatchDull  = "catch-dull",
-	.GameOver   = "game-over",
-	.WaveNext   = "wave-next",
-	.CardDeal   = "card-deal",
-	.CardHover  = "card-hover",
+	.CatchBad  = "catch-bad",
+	.CatchGood = "catch-good",
+	.CatchDull = "catch-dull",
+	.GameOver  = "game-over",
+	.WaveNext  = "wave-next",
+	.CardDeal  = "card-deal",
+	.CardHover = "card-hover",
 }
 
 sound_kind_from_string :: proc(raw: string) -> Maybe(SoundKind) {

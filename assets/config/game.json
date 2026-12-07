@@ -26,20 +26,13 @@
     }
   ],
   "cards": {
-    "gap": 50,
-    "sprite": "card",
-    "width": 300,
-    "height": 500,
-    "title_box": {
-      "x_margin": 50,
-      "top_y": 15,
-      "height": 44
-    },
-    "description_box": {
-      "x_margin": 20,
-      "bottom_y": -150,
-      "height": 130
-    }
+    "gap": 28,
+    "title_line_gap": 2,
+    "sprite": "card-draft",
+    "scale": 2,
+    "icon_box": { "x": 16, "y": 19, "w": 46, "h": 46 },
+    "title_box": { "x": 69, "y": 17, "w": 80, "h": 50 },
+    "description_box": { "x": 21, "y": 79, "w": 117, "h": 56 }
   },
   "difficulties": [
     {

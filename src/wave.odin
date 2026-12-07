@@ -70,17 +70,21 @@ wave_modifier_init :: proc(config: GameConfig, wave: int) -> WaveMenu(ModifierKi
 
 @(private = "file")
 wave_menu_layout :: proc(menu: ^WaveMenu($Kind), config: CardsConfig) {
+	DEAL_OFFSCREEN_MARGIN :: 4
+
 	screen := game_screen_size()
 	mouse := game_mouse_position()
-	menu.deal_origin = {(screen.x - config.width) / 2, screen.y + 4}
-	step := config.width + config.gap
+	source := k2.get_texture_rect(config.sprite)
+	size := k2.Vec2{source.w, source.h} * config.scale
+	menu.deal_origin = {(screen.x - size.x) / 2, screen.y + DEAL_OFFSCREEN_MARGIN}
+	step := size.x + config.gap
 	width := step * f32(len(menu.cards)) - config.gap
 	for &option, i in menu.cards {
 		option.resting_bounds = {
 			x = (screen.x - width) / 2 + f32(i) * step,
-			y = (screen.y - config.height) / 2,
-			w = config.width,
-			h = config.height,
+			y = (screen.y - size.y) / 2,
+			w = size.x,
+			h = size.y,
 		}
 		if i == 0 || k2.point_in_rect(mouse, option.resting_bounds) do menu.selected = CardIndex(i)
 	}
@@ -234,48 +238,64 @@ wave_card_draw :: proc(
 	k2.draw_texture_fit(config.sprite, source, shadow, tint = k2.color_alpha(k2.BLACK, 60))
 	k2.draw_texture_fit(config.sprite, source, face)
 
-	// TODO: Move the illustration beside the title and center the description.
-	title := k2.rect_shrink(face, config.title_box.x_margin, 0)
-	title.y += config.title_box.top_y
-	title.h = config.title_box.height
-	description := k2.rect_shrink(face, config.description_box.x_margin, 0)
-	description.y += face.h + config.description_box.bottom_y
-	description.h = config.description_box.height
-	wave_card_draw_text(card.title, title, fonts.by_kind[.H1])
+	icon := wave_card_box(face, config.icon_box, config.scale)
+	title := wave_card_box(face, config.title_box, config.scale)
+	body := wave_card_box(face, config.description_box, config.scale)
+	wave_card_draw_icon(card.sprite, icon)
 
-	GAP :: 20
-	art := k2.get_texture_rect(card.sprite)
-	top := title.y + title.h
-	scale := min(min(title.w, description.w) / art.w, (description.y - top - 2 * GAP) / art.h)
-	// Whole-pixel scaling keeps the illustrations crisp without stretching them.
-	if scale >= 1 do scale = math.floor(scale)
-	if scale > 0 {
-		size := k2.Vec2{art.w, art.h} * scale
-		x := math.floor(face.x + (face.w - size.x) / 2)
-		y := math.floor(top + (description.y - top - size.y) / 2)
-		k2.draw_texture_fit(card.sprite, art, k2.rect_from_pos_size({x, y}, size))
-	}
-
-	wave_card_draw_text(card.description, description, fonts.by_kind[.P])
+	wave_card_draw_text(
+		card.title,
+		title,
+		fonts.by_kind[.H1],
+		center_y = true,
+		line_gap = config.title_line_gap,
+	)
+	wave_card_draw_text(card.description, body, fonts.by_kind[.P])
 }
 
 @(private = "file")
-wave_card_draw_text :: proc(text: string, box: k2.Rect, font: FontConfig) {
-	// TODO: Fit the text once when the menu is laid out.
-	wrapped, size, bounds := fit_text_into_box(text, box.w, box.h, font.font, font.size)
-	k2.draw_text(wrapped, k2.rect_center(box) - bounds / 2, size, k2.BLACK, font.font)
+wave_card_box :: proc(card, box: k2.Rect, scale: f32) -> k2.Rect {
+	return {card.x + box.x * scale, card.y + box.y * scale, box.w * scale, box.h * scale}
+}
+
+@(private = "file")
+wave_card_draw_icon :: proc(sprite: k2.Texture, box: k2.Rect) {
+	source := k2.get_texture_rect(sprite)
+	scale := min(box.w / source.w, box.h / source.h)
+	// Use whole pixels when enlarging the originals
+	if scale >= 1 do scale = math.floor(scale)
+	size := k2.Vec2{source.w, source.h} * scale
+	pos := k2.rect_center(box) - size / 2
+	dest := k2.rect_from_pos_size({math.floor(pos.x), math.floor(pos.y)}, size)
+	k2.draw_texture_fit(sprite, source, dest)
+}
+
+@(private = "file")
+wave_card_draw_text :: proc(
+	text: string,
+	box: k2.Rect,
+	font: FontConfig,
+	center_y := false,
+	line_gap: f32 = 0,
+) {
+	wrapped, size, bounds := fit_text_into_box(text, box.w, box.h, font.font, font.size, line_gap)
+	pos := k2.rect_top_left(box)
+	if center_y do pos.y += math.floor((box.h - bounds.y) / 2)
+	for line in strings.split_lines_iterator(&wrapped) {
+		k2.draw_text(line, pos, size, CARD_INK, font.font)
+		pos.y += k2.measure_text(line, size, font.font).y + line_gap
+	}
 }
 
 @(private = "file")
 MIN_FONT_SIZE :: 2
 
-// TODO: Consider passing `wrap` bool flag
-// Try to fit word by word, and if it's not possible at the current font size, try with a smaller one
 fit_text_into_box :: proc(
 	text: string,
 	w, h: f32,
 	font: k2.Font,
 	initial_size: f32,
+	line_gap: f32 = 0,
 ) -> (
 	string,
 	f32,
@@ -285,6 +305,7 @@ fit_text_into_box :: proc(
 
 	for {
 		wrapped, wrapped_size := wrap_text(text, w, font, size)
+		wrapped_size.y += f32(strings.count(wrapped, "\n")) * line_gap
 
 		// If doesn't fit, try again with a smaller font
 		if wrapped_size.x <= w && wrapped_size.y <= h || size == MIN_FONT_SIZE {
@@ -295,28 +316,18 @@ fit_text_into_box :: proc(
 	}
 }
 
-// TODO: Should it short-circuit if it overflows on h mid-way?
 wrap_text :: proc(text: string, w: f32, font: k2.Font, size: f32) -> (string, k2.Vec2) {
 	remaining := text
-	wrapped_text: string
-	wrapped_text_size: k2.Vec2
+	wrapped, has_word := strings.fields_iterator(&remaining)
+	if !has_word do return "", {}
 
 	for word in strings.fields_iterator(&remaining) {
-		candidate := strings.concatenate(
-			{wrapped_text, len(wrapped_text) > 0 ? " " : "", word},
-			context.temp_allocator,
-		)
-		candidate_size := k2.measure_text(candidate, size, font)
-
-		// If doesn't fit width-wise, try with this word on the next line
-		if candidate_size.x <= w {
-			wrapped_text = candidate
-			wrapped_text_size = candidate_size
+		candidate := strings.concatenate({wrapped, " ", word}, context.temp_allocator)
+		if k2.measure_text(candidate, size, font).x <= w {
+			wrapped = candidate
 		} else {
-			wrapped_text = strings.concatenate({wrapped_text, "\n", word}, context.temp_allocator)
-			wrapped_text_size = k2.measure_text(wrapped_text, size, font)
+			wrapped = strings.concatenate({wrapped, "\n", word}, context.temp_allocator)
 		}
 	}
-
-	return wrapped_text, wrapped_text_size
+	return wrapped, k2.measure_text(wrapped, size, font)
 }
