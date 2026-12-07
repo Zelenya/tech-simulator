@@ -20,8 +20,8 @@ GiveUpModifier :: struct {
 }
 
 RecruiterSpamModifier :: struct {
-	cooldown: f32,
-	elapsed:  f32,
+	elapsed: f32,
+	spawned: int,
 }
 
 ModifierRuntime :: union {
@@ -82,15 +82,17 @@ modifier_system_update :: proc(
 				state.elapsed = math.mod(state.elapsed, modifier_config.give_up_timer)
 			}
 		case RecruiterSpamModifier:
-			state.elapsed += dt
-			state.cooldown += dt
+			duration := modifier_config.recruiter_spawn_timer
+			state.elapsed = min(state.elapsed + dt, duration)
+			has_expired = state.elapsed >= duration
 
-			if state.cooldown >= modifier_config.recruiter_spawn_rate {
+			interval := modifier_config.recruiter_spawn_rate
+			if interval <= 0 do break
+			due := int(state.elapsed / interval)
+			for state.spawned < due {
 				queue.push_back(&modifiers.pending_actions, SpawnItemAction{ItemKind.Neutral})
-				state.cooldown = 0
+				state.spawned += 1
 			}
-
-			has_expired = state.elapsed >= modifier_config.recruiter_spawn_timer
 		}
 
 		if has_expired do unordered_remove(&modifiers.runtime_states, i)
@@ -268,7 +270,7 @@ modifier_runtime_init :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind
 	case .GiveUp:
 		append(&modifiers.runtime_states, GiveUpModifier{elapsed = 0})
 	case .RecruiterSpam:
-		append(&modifiers.runtime_states, RecruiterSpamModifier{cooldown = 0, elapsed = 0})
+		append(&modifiers.runtime_states, RecruiterSpamModifier{})
 	}
 }
 

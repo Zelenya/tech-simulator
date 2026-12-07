@@ -140,7 +140,7 @@
     "tighten_cv_ratio_multiplier": 0.5,
     "tighten_cv_score_base_multiplier": 4,
     "spray_and_pray_ratio_multiplier": 1.3,
-    "spray_and_pray_score_base_divisor": 4,
+    "spray_and_pray_score_base_divisor": 2,
     "blind_application_hidden_ratio": 0.4,
     "give_up_timer": 20,
     "recruiter_spawn_timer": 30,
