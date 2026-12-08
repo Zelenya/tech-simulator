@@ -157,6 +157,12 @@ app_frame :: proc(
 	case WaveMenu(ModifierKind):
 		escape := scene.pick_elapsed == nil && k2.key_went_down(.Escape)
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
+
+		// Draw the game in the background.
+		// TODO: We should to do this for menu and so on...
+		game_draw(config, session^)
+		k2.draw_rect(k2.rect_from_pos_size({}, game_screen_size()), k2.color_alpha(k2.BLACK, 108))
+
 		wave_menu_draw(config.cards, config.fonts, scene)
 		if picked {
 			wave_next(config, session, choice)

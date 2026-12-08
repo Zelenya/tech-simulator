@@ -28,7 +28,7 @@ WaveMenuCard :: struct($Kind: typeid) {
 	description:    string,
 	sprite:         k2.Texture,
 	resting_bounds: k2.Rect,
-	hover:          f32, // 0 at rest, 1 when fully raised
+	hover:          f32, // 0 at rest, 1 when fully focused
 }
 
 wave_menu_init :: proc(
@@ -42,6 +42,7 @@ wave_menu_init :: proc(
 			WaveMenuCard(Difficulty) {
 				kind = kind,
 				title = settings.label,
+				description = difficulty_to_string(kind),
 				sprite = settings.sprite,
 			},
 		)
@@ -77,22 +78,17 @@ wave_menu_layout :: proc(menu: ^WaveMenu($Kind), config: CardsConfig) {
 	source := k2.get_texture_rect(config.sprite)
 	size := k2.Vec2{source.w, source.h} * config.scale
 	menu.deal_origin = {(screen.x - size.x) / 2, screen.y + DEAL_OFFSCREEN_MARGIN}
-	step := size.x + config.gap
-	width := step * f32(len(menu.cards)) - config.gap
+	step := k2.Vec2{0, size.y + config.gap}
+	start := (screen - size - step * f32(len(menu.cards) - 1)) / 2
 	for &option, i in menu.cards {
-		option.resting_bounds = {
-			x = (screen.x - width) / 2 + f32(i) * step,
-			y = (screen.y - size.y) / 2,
-			w = size.x,
-			h = size.y,
-		}
+		option.resting_bounds = k2.rect_from_pos_size(start + f32(i) * step, size)
 		if i == 0 || k2.point_in_rect(mouse, option.resting_bounds) do menu.selected = CardIndex(i)
 	}
 }
 
 // TODO: Allow picks with 1,2,3
 wave_menu_update :: proc(menu: ^WaveMenu($Kind), sounds: SoundsConfig, dt: f32) -> Maybe(Kind) {
-	HOVER_DURATION :: 0.10
+	HOVER_DURATION :: 0.16
 
 	clicked: Maybe(CardIndex)
 	mouse := game_mouse_position()
@@ -126,7 +122,9 @@ wave_menu_update :: proc(menu: ^WaveMenu($Kind), sounds: SoundsConfig, dt: f32) 
 		//       pressing Right focuses on the right card (until the mouse moves again)
 		previous := menu.selected
 		confirm := k2.key_went_down(.Enter)
-		direction := int(k2.key_went_down(.Right)) - int(k2.key_went_down(.Left))
+		next := k2.key_went_down(.Down) || k2.key_went_down(.Right)
+		prev := k2.key_went_down(.Up) || k2.key_went_down(.Left)
+		direction := int(next) - int(prev)
 		if clicked != nil {
 			menu.selected = clicked
 		} else if direction != 0 && last >= 0 {
@@ -150,7 +148,7 @@ wave_menu_update :: proc(menu: ^WaveMenu($Kind), sounds: SoundsConfig, dt: f32) 
 		}
 	}
 
-	// Raise the selected card and rest the others
+	// Ease focus in on the selected card and out on the others
 	step := dt / HOVER_DURATION
 	for &card, i in menu.cards {
 		card.hover = clamp(card.hover + (step if CardIndex(i) == menu.selected else -step), 0, 1)
@@ -185,7 +183,7 @@ wave_card_at_pointer :: proc(
 
 @(private = "file")
 wave_card_bounds :: proc(menu: WaveMenu($Kind), index: CardIndex) -> (face: k2.Rect, lift: f32) {
-	HOVER_HEIGHT :: 12
+	HOVER_HEIGHT :: 8
 	PICK_HEIGHT :: 16
 
 	card := menu.cards[index]
@@ -197,8 +195,8 @@ wave_card_bounds :: proc(menu: WaveMenu($Kind), index: CardIndex) -> (face: k2.R
 	lift = math.round(lift)
 
 	// Ease out from the bottom center into the card's resting position
-	elapsed := menu.deal_elapsed.? or_else 0
-	t := clamp((elapsed - f32(index) * CARD_DEAL_STAGGER) / CARD_DEAL_DURATION, 0, 1)
+	deal_age := (menu.deal_elapsed.? or_else 0) - f32(index) * CARD_DEAL_STAGGER
+	t := clamp(deal_age / CARD_DEAL_DURATION, 0, 1)
 	progress := ease.cubic_out(t)
 	face = card.resting_bounds
 	face.x = math.round(math.lerp(menu.deal_origin.x, face.x, progress))
@@ -233,24 +231,18 @@ wave_card_draw :: proc(
 ) {
 	source := k2.get_texture_rect(config.sprite)
 	shadow := face
-	shadow.x += 3 + math.round(lift / 4)
-	shadow.y += 4 + lift
-	k2.draw_texture_fit(config.sprite, source, shadow, tint = k2.color_alpha(k2.BLACK, 60))
+	shadow.y += 3 + lift
+	shadow_alpha := u8(60 + 46 * card.hover)
+	k2.draw_texture_fit(config.sprite, source, shadow, tint = k2.color_alpha(k2.BLACK, shadow_alpha))
 	k2.draw_texture_fit(config.sprite, source, face)
 
 	icon := wave_card_box(face, config.icon_box, config.scale)
 	title := wave_card_box(face, config.title_box, config.scale)
 	body := wave_card_box(face, config.description_box, config.scale)
+	punch_field := wave_card_box(face, {51, 52, 143, 28}, config.scale)
 	wave_card_draw_icon(card.sprite, icon)
-
-	wave_card_draw_text(
-		card.title,
-		title,
-		fonts.by_kind[.H1],
-		center_y = true,
-		line_gap = config.title_line_gap,
-	)
-	wave_card_draw_text(card.description, body, fonts.by_kind[.P])
+	wave_card_draw_text(card.title, title, fonts.by_kind[.CardTitle], center_y = true)
+	wave_card_draw_text(card.description, body, fonts.by_kind[.CardBody], line_gap = -4, punch_field = punch_field)
 }
 
 @(private = "file")
@@ -262,11 +254,9 @@ wave_card_box :: proc(card, box: k2.Rect, scale: f32) -> k2.Rect {
 wave_card_draw_icon :: proc(sprite: k2.Texture, box: k2.Rect) {
 	source := k2.get_texture_rect(sprite)
 	scale := min(box.w / source.w, box.h / source.h)
-	// Use whole pixels when enlarging the originals
-	if scale >= 1 do scale = math.floor(scale)
 	size := k2.Vec2{source.w, source.h} * scale
-	pos := k2.rect_center(box) - size / 2
-	dest := k2.rect_from_pos_size({math.floor(pos.x), math.floor(pos.y)}, size)
+	x := math.floor(box.x + (box.w - size.x) / 2)
+	dest := k2.rect_from_pos_size({x, box.y}, size)
 	k2.draw_texture_fit(sprite, source, dest)
 }
 
@@ -277,10 +267,18 @@ wave_card_draw_text :: proc(
 	font: FontConfig,
 	center_y := false,
 	line_gap: f32 = 0,
+	punch_field: Maybe(k2.Rect) = nil,
 ) {
 	wrapped, size, bounds := fit_text_into_box(text, box.w, box.h, font.font, font.size, line_gap)
 	pos := k2.rect_top_left(box)
 	if center_y do pos.y += math.floor((box.h - bounds.y) / 2)
+	if field, ok := punch_field.?; ok {
+		PAPER :: k2.Color{242, 240, 229, 191}
+		// Fade whole printed rows wherever the effect text overlaps the punch field.
+		row_height := field.h / 4
+		rows := clamp(math.ceil((pos.y + bounds.y - field.y) / row_height), 0, 4)
+		if rows > 0 do k2.draw_rect({field.x, field.y, field.w, rows * row_height}, PAPER)
+	}
 	for line in strings.split_lines_iterator(&wrapped) {
 		k2.draw_text(line, pos, size, CARD_INK, font.font)
 		pos.y += k2.measure_text(line, size, font.font).y + line_gap

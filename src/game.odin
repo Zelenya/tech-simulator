@@ -404,12 +404,14 @@ game_draw :: proc(config: GameConfig, session: Session) {
 	}
 
 	// TODO: A more fun way to hide score?
+	hud_font := config.fonts.by_kind[.P].font
 	if session.rules.show_score {
 		k2.draw_text(
 			fmt.tprintf("Score: %d", session.score),
 			{config.hud.margin, config.hud.margin},
 			20,
 			k2.BLACK,
+			hud_font,
 		)
 	}
 
@@ -417,7 +419,7 @@ game_draw :: proc(config: GameConfig, session: Session) {
 	multiplier := get_combo_multiplier(session.combo)
 	combo :=
 		fmt.tprintf("Combo: %d x%d", session.combo, multiplier) if multiplier > 1 else fmt.tprintf("Combo: %d", session.combo)
-	k2.draw_text(combo, {config.hud.margin, config.hud.margin + 20}, 20, k2.BLACK)
+	k2.draw_text(combo, {config.hud.margin, config.hud.margin + 20}, 20, k2.BLACK, hud_font)
 }
 
 game_background_draw :: proc(config: GameConfig, tutorial_timer: f32) {

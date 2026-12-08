@@ -124,7 +124,7 @@ effects_clear :: proc(effects: ^Effects) {
 effects_draw_foreground :: proc(config: GameConfig, rules: GameRules, effects: Effects) {
 	flash_draw(effects)
 	for text in effects.floating_texts {
-		if text.active do floating_text_draw(config.effects, text)
+		if text.active do floating_text_draw(config.effects, text, config.fonts.by_kind[.P].font)
 	}
 
 	for item_flash in effects.item_flashes {
@@ -181,7 +181,7 @@ floating_text_spawn :: proc(
 }
 
 // TODO: Pass the score as int or something and use it to manipulate the size (and color)
-floating_text_draw :: proc(config: EffectsConfig, floating_text: FloatingText) {
+floating_text_draw :: proc(config: EffectsConfig, floating_text: FloatingText, font: k2.Font) {
 	text: string
 	if floating_text.multiplier == 1 {
 		text = fmt.tprintf("+%d", floating_text.points)
@@ -189,14 +189,14 @@ floating_text_draw :: proc(config: EffectsConfig, floating_text: FloatingText) {
 		text = fmt.tprintf("+%d x%.1f", floating_text.points, floating_text.multiplier)
 	}
 
-	text_width := k2.measure_text(text, config.floating_text_size).x
+	text_width := k2.measure_text(text, config.floating_text_size, font).x
 	text_x := floating_text.x - (text_width / 2)
 
 	alpha := 1.0 - floating_text.elapsed / config.floating_text_lifetime
 	faded_green := k2.GREEN
 	faded_green[3] = u8(alpha * 255)
 
-	k2.draw_text(text, {text_x, floating_text.y}, config.floating_text_size, faded_green)
+	k2.draw_text(text, {text_x, floating_text.y}, config.floating_text_size, faded_green, font)
 }
 
 flash_update :: proc(effects: ^Effects, dt: f32) {

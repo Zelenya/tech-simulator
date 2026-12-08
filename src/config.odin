@@ -10,7 +10,6 @@ import "core:path/filepath"
 import "core:reflect"
 import "core:strings"
 import "core:time"
-import "core:unicode/utf8"
 
 // TODO: There isn't much use for this left
 BaseConfig :: struct {
@@ -76,7 +75,6 @@ BackgroundPieceConfig :: BackgroundPieceConfigData(BackgroundKind, k2.Texture)
 
 CardsConfigData :: struct($Sprite: typeid) {
 	gap:             f32,
-	title_line_gap:  f32,
 	sprite:          Sprite,
 	scale:           f32,
 	icon_box:        k2.Rect,
@@ -129,17 +127,15 @@ EffectsConfig :: struct {
 	particle_speed:                   f32,
 }
 
-// Not in config because we don't need it dynamic and it was hard/annoying to rescale it
-MENU_TITLE_SIZE :: 40
-
 FontKind :: enum {
 	H1,
 	P,
+	CardTitle,
+	CardBody,
 }
 
 FontsConfig :: struct {
-	by_kind:    map[FontKind]FontConfig,
-	title_font: k2.Font,
+	by_kind: map[FontKind]FontConfig,
 }
 
 FontConfigData :: struct($Kind, $Font: typeid) {
@@ -626,7 +622,6 @@ parse_cards_config :: proc(config: CardsConfigRaw) -> (parsed: CardsConfig, err:
 	sprite := load_texture_from(config.sprite) or_return
 	return CardsConfig {
 			gap = config.gap,
-			title_line_gap = config.title_line_gap,
 			sprite = sprite,
 			scale = config.scale,
 			icon_box = config.icon_box,
@@ -718,12 +713,12 @@ parse_fonts_config :: proc(
 		map_insert(&config.by_kind, def.kind, def)
 	}
 
-	if !(.H1 in config.by_kind) || !(.P in config.by_kind) {
-		return config, "Invalid fonts config: h1 and p fonts are required"
+	// TODO: Test Monogram more, if it's good for title drop the PressStart2P and any font selection
+	for kind in FontKind {
+		if kind not_in config.by_kind do return config, fmt.tprintf("Invalid fonts config: missing font kind %v", kind)
 	}
 
-	config.title_font, err = load_font_from("PressStart2P", MENU_TITLE_SIZE)
-	return config, err
+	return config, nil
 }
 
 parse_font_def :: proc(
@@ -1118,12 +1113,7 @@ load_font_from :: proc(font_name: string, size: f32) -> (font: k2.Font, err: May
 		font_name,
 	) or_return
 
-	font_codepoints := utf8.string_to_runes(
-		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234567890-., :'%",
-		context.temp_allocator,
-	)
-
-	font = k2.load_static_font_from_file(path, size, font_codepoints)
+	font = k2.load_static_font_from_file(path, size)
 	if font == k2.FONT_NONE do return {}, fmt.tprintf("Failed to load font '%v'", path)
 	return font, nil
 }
@@ -1286,12 +1276,18 @@ shape_from_string :: proc(raw: string) -> Maybe(ItemShape) {
 	return nil
 }
 
+// TODO: This is bad, but it's easy to tweak for now.
+// h1 and p don't mean what they used too anymore
 font_kind_from_string :: proc(raw: string) -> Maybe(FontKind) {
 	switch raw {
 	case "h1":
 		return .H1
 	case "p":
 		return .P
+	case "card-title":
+		return .CardTitle
+	case "card-body":
+		return .CardBody
 	}
 	return nil
 }
@@ -1324,7 +1320,6 @@ destroy_fonts_config :: proc(config: ^FontsConfig) {
 	for _, font in config.by_kind {
 		k2.destroy_font(font.font)
 	}
-	if config.title_font != k2.FONT_NONE do k2.destroy_font(config.title_font)
 }
 
 destroy_item_configs :: proc(config: map[ItemKind]ItemConfig) {

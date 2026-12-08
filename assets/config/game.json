@@ -26,13 +26,12 @@
     }
   ],
   "cards": {
-    "gap": 28,
-    "title_line_gap": 2,
-    "sprite": "card-draft",
+    "gap": 24,
+    "sprite": "punch-card",
     "scale": 2,
-    "icon_box": { "x": 16, "y": 19, "w": 46, "h": 46 },
-    "title_box": { "x": 69, "y": 17, "w": 80, "h": 50 },
-    "description_box": { "x": 21, "y": 79, "w": 117, "h": 56 }
+    "icon_box": { "x": 9, "y": 8, "w": 31.25, "h": 40 },
+    "title_box": { "x": 54, "y": 7, "w": 138, "h": 17 },
+    "description_box": { "x": 54, "y": 28, "w": 137, "h": 49 }
   },
   "difficulties": [
     {
@@ -94,13 +93,23 @@
   "fonts": [
     {
       "kind": "h1",
-      "size": 20,
-      "font": "PressStart2P"
+      "size": 40,
+      "font": "Monogram"
     },
     {
       "kind": "p",
       "size": 30,
-      "font": "PixelifySans"
+      "font": "Monogram"
+    },
+    {
+      "kind": "card-title",
+      "size": 32,
+      "font": "Monogram"
+    },
+    {
+      "kind": "card-body",
+      "size": 25,
+      "font": "Monogram"
     }
   ],
   "hud": {

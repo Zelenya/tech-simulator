@@ -224,7 +224,8 @@ menu_settings :: proc(
 	VOLUME_STEP :: 10
 
 	heading := "desk setup"
-	heading_size := k2.measure_text(heading, MENU_TITLE_SIZE, fonts.title_font)
+	title := fonts.by_kind[.H1]
+	heading_size := k2.measure_text(heading, title.size, title.font)
 	row_sizes := [SettingsControl]k2.Vec2 {
 		.Music  = SLIDER_ROW_SIZE,
 		.Sounds = SLIDER_ROW_SIZE,
@@ -296,7 +297,7 @@ menu_settings :: proc(
 
 	// Draw the settings (even on the closing frame)
 	font := fonts.by_kind[.P]
-	k2.draw_text(heading, heading_position, MENU_TITLE_SIZE, k2.BLACK, fonts.title_font)
+	k2.draw_text(heading, heading_position, title.size, k2.BLACK, title.font)
 	for control in SettingsControl.Music ..= SettingsControl.Sounds {
 		slider := sliders[control]
 		menu_slider_draw(
@@ -320,9 +321,10 @@ menu_buttons :: proc(
 	heading: string,
 	buttons: [$N]MenuButton,
 ) -> MenuAction {
-	header_size := k2.measure_text(heading, MENU_TITLE_SIZE, fonts.title_font)
+	title := fonts.by_kind[.H1]
+	header_size := k2.measure_text(heading, title.size, title.font)
 	heading_position, rows := menu_button_layout(header_size, N)
-	k2.draw_text(heading, heading_position, MENU_TITLE_SIZE, k2.BLACK, fonts.title_font)
+	k2.draw_text(heading, heading_position, title.size, k2.BLACK, title.font)
 	return menu_button_rows(fonts.by_kind[.P], selection, buttons, rows)
 }
 
