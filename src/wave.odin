@@ -233,7 +233,12 @@ wave_card_draw :: proc(
 	shadow := face
 	shadow.y += 3 + lift
 	shadow_alpha := u8(60 + 46 * card.hover)
-	k2.draw_texture_fit(config.sprite, source, shadow, tint = k2.color_alpha(k2.BLACK, shadow_alpha))
+	k2.draw_texture_fit(
+		config.sprite,
+		source,
+		shadow,
+		tint = k2.color_alpha(k2.BLACK, shadow_alpha),
+	)
 	k2.draw_texture_fit(config.sprite, source, face)
 
 	icon := wave_card_box(face, config.icon_box, config.scale)
@@ -242,7 +247,13 @@ wave_card_draw :: proc(
 	punch_field := wave_card_box(face, {51, 52, 143, 28}, config.scale)
 	wave_card_draw_icon(card.sprite, icon)
 	wave_card_draw_text(card.title, title, fonts.by_kind[.CardTitle], center_y = true)
-	wave_card_draw_text(card.description, body, fonts.by_kind[.CardBody], line_gap = -4, punch_field = punch_field)
+	wave_card_draw_text(
+		card.description,
+		body,
+		fonts.by_kind[.CardBody],
+		line_gap = -4,
+		punch_field = punch_field,
+	)
 }
 
 @(private = "file")
@@ -273,11 +284,11 @@ wave_card_draw_text :: proc(
 	pos := k2.rect_top_left(box)
 	if center_y do pos.y += math.floor((box.h - bounds.y) / 2)
 	if field, ok := punch_field.?; ok {
-		PAPER :: k2.Color{242, 240, 229, 191}
-		// Fade whole printed rows wherever the effect text overlaps the punch field.
+		// Hide whole printed rows wherever the effect text overlaps the punch field
 		row_height := field.h / 4
 		rows := clamp(math.ceil((pos.y + bounds.y - field.y) / row_height), 0, 4)
-		if rows > 0 do k2.draw_rect({field.x, field.y, field.w, rows * row_height}, PAPER)
+		paper := k2.color_alpha(PAPER_WHITE, 191)
+		if rows > 0 do k2.draw_rect({field.x, field.y, field.w, rows * row_height}, paper)
 	}
 	for line in strings.split_lines_iterator(&wrapped) {
 		k2.draw_text(line, pos, size, CARD_INK, font.font)

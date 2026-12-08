@@ -75,28 +75,24 @@ get_multiplier :: proc(rules: GameRules, combo: u32, item_kind: ItemKind) -> f32
 	return rules.score_base * multiplier
 }
 
-// TODO: Move this to config and/or play with formulas
-get_combo_multiplier :: proc(combo: u32) -> u32 {
-	return 1.0 + combo / 10
-}
-
 Session :: struct {
-	player:         Player,
-	ai_players:     [AI_PLAYER_COUNT]Player,
-	item_catalog:   ItemCatalog,
-	item_pool:      ItemPool,
-	rules:          GameRules,
-	modifiers:      ModifierSystem,
-	difficulty:     Difficulty,
-	modifier_picks: [dynamic]ModifierKind,
-	effects:        Effects,
-	combo:          u32,
-	score:          u32,
+	player:           Player,
+	ai_players:       [AI_PLAYER_COUNT]Player,
+	item_catalog:     ItemCatalog,
+	item_pool:        ItemPool,
+	rules:            GameRules,
+	modifiers:        ModifierSystem,
+	difficulty:       Difficulty,
+	modifier_picks:   [dynamic]ModifierKind,
+	effects:          Effects,
+	combo:            u32,
+	combo_changed_at: f32,
+	score:            u32,
 	// just in case we go below 0
-	lives:          i8,
-	wave_timer:     f32,
-	elapsed_time:   f32,
-	tutorial_timer: f32,
+	lives:            i8,
+	wave_timer:       f32,
+	elapsed_time:     f32,
+	tutorial_timer:   f32,
 }
 
 game_init :: proc(
@@ -248,7 +244,10 @@ game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2
 		result := game_resolve_item_outcome(session.rules, session.combo, outcome)
 
 		session.score += u32(result.score_delta)
-		session.combo = result.combo_after
+		if result.combo_after != session.combo {
+			session.combo = result.combo_after
+			session.combo_changed_at = session.elapsed_time
+		}
 		session.lives += result.lives_delta
 
 		catcher := outcome.catcher
@@ -374,9 +373,17 @@ game_reload_check :: proc(
 
 game_draw :: proc(config: GameConfig, session: Session) {
 	screen := game_screen_size()
+	hud_font := config.fonts.by_kind[.P].font
 
 	// all the main elements
 	game_background_draw(config, session.tutorial_timer)
+	combo_bar_draw(
+		screen.x,
+		config.hud.margin,
+		hud_font,
+		session.combo,
+		session.elapsed_time - session.combo_changed_at,
+	)
 	effects_draw_floor(session.effects)
 	if session.rules.final_mode {
 		for ai_player in session.ai_players do player_draw(ai_player, config.player)
@@ -404,7 +411,6 @@ game_draw :: proc(config: GameConfig, session: Session) {
 	}
 
 	// TODO: A more fun way to hide score?
-	hud_font := config.fonts.by_kind[.P].font
 	if session.rules.show_score {
 		k2.draw_text(
 			fmt.tprintf("Score: %d", session.score),
@@ -414,12 +420,6 @@ game_draw :: proc(config: GameConfig, session: Session) {
 			hud_font,
 		)
 	}
-
-	// TODO: mock visuals (split and prittify)
-	multiplier := get_combo_multiplier(session.combo)
-	combo :=
-		fmt.tprintf("Combo: %d x%d", session.combo, multiplier) if multiplier > 1 else fmt.tprintf("Combo: %d", session.combo)
-	k2.draw_text(combo, {config.hud.margin, config.hud.margin + 20}, 20, k2.BLACK, hud_font)
 }
 
 game_background_draw :: proc(config: GameConfig, tutorial_timer: f32) {
@@ -457,13 +457,9 @@ game_background_draw :: proc(config: GameConfig, tutorial_timer: f32) {
 	}
 
 	// TODO: Just mock, (pre)generate random positions
-	for i in 1 ..= 3 {
-		window_rect := k2.Rect {
-			x = f32(300 * i),
-			y = f32(100 * i),
-			w = window.width,
-			h = window.height,
-		}
+	window_positions := [?]k2.Vec2{{276, 124}, {600, 200}, {900, 300}}
+	for position in window_positions {
+		window_rect := k2.rect_from_pos_size(position, {window.width, window.height})
 		k2.draw_texture_fit(window.sprite, k2.get_texture_rect(window.sprite), window_rect)
 	}
 
