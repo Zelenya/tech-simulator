@@ -190,7 +190,7 @@ menu_draw_rejection_letter :: proc(paper: k2.Rect, fonts: FontsConfig, score: u3
 	font := fonts.by_kind[.P]
 	masthead := k2.rect_cut_top(&content, 24, 0)
 	k2.draw_text("CV CATCHER", k2.rect_top_left(masthead), MASTHEAD_SIZE, LETTERHEAD, heading.font)
-	score_label := fmt.tprintf("Final score: %d", score)
+	score_label := fmt.tprint("Final score:", format_score(score))
 	score_width := k2.measure_text(score_label, MASTHEAD_SIZE, font.font).x
 	score_position := k2.rect_top_right(masthead) - k2.Vec2{score_width, 0}
 	k2.draw_text(score_label, score_position, MASTHEAD_SIZE, LETTER_INK, font.font)

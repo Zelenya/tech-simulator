@@ -371,15 +371,21 @@ game_reload_check :: proc(
 	return nil
 }
 
+format_score :: proc(score: u32) -> string {
+	if score < 1000 do return fmt.tprint(score)
+	return fmt.tprintf("%s,%03d", format_score(score / 1000), score % 1000)
+}
+
 game_draw :: proc(config: GameConfig, session: Session) {
 	screen := game_screen_size()
 	hud_font := config.fonts.by_kind[.P].font
+	margin := config.hud.margin
 
 	// all the main elements
 	game_background_draw(config, session.tutorial_timer)
 	combo_bar_draw(
 		screen.x,
-		config.hud.margin,
+		margin,
 		hud_font,
 		session.combo,
 		session.elapsed_time - session.combo_changed_at,
@@ -398,8 +404,8 @@ game_draw :: proc(config: GameConfig, session: Session) {
 	// TODO: Move to the right and draw in other direction
 	for i in 1 ..= session.lives {
 		rect := k2.Rect {
-			x = screen.x - config.hud.margin - f32(i) * (config.hud.lives_width + config.hud.lives_gap),
-			y = config.hud.margin,
+			x = screen.x - margin - f32(i) * (config.hud.lives_width + config.hud.lives_gap),
+			y = margin,
 			w = config.hud.lives_width,
 			h = config.hud.lives_height,
 		}
@@ -410,15 +416,17 @@ game_draw :: proc(config: GameConfig, session: Session) {
 		)
 	}
 
-	// TODO: A more fun way to hide score?
 	if session.rules.show_score {
-		k2.draw_text(
-			fmt.tprintf("Score: %d", session.score),
-			{config.hud.margin, config.hud.margin},
-			20,
-			k2.BLACK,
-			hud_font,
-		)
+		PADDING_X :: 12
+		TEXT_SIZE :: 28
+		label := fmt.tprint("Score", format_score(session.score))
+		bounds := k2.measure_text(label, TEXT_SIZE, hud_font)
+		width := math.round(bounds.x) + 2 * PADDING_X
+		field := k2.Rect{margin, margin, width, 42}
+		window_draw_bevel(field, RECESSED_BEVEL)
+		// Monogram's visible digits sit below the center of its line box.
+		text_y := field.y + math.round((field.h - bounds.y) / 2) - 3
+		k2.draw_text(label, {field.x + PADDING_X, text_y}, TEXT_SIZE, LETTER_INK, hud_font)
 	}
 }
 
