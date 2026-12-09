@@ -145,8 +145,7 @@ app_frame :: proc(
 	case WaveMenu(Difficulty):
 		escape := scene.pick_elapsed == nil && k2.key_went_down(.Escape)
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
-		difficulty := scene.cards[scene.selected.? or_else 0].kind
-		wave_menu_draw(config, game_starting_state(config, difficulty), scene)
+		wave_menu_draw(config, game_starting_state(config, .Easy), scene)
 		if picked {
 			session^ = game_init(allocator, config, choice)
 			session.tutorial_timer = TUTORIAL_DURATION

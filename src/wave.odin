@@ -204,11 +204,7 @@ wave_card_bounds :: proc(menu: WaveMenu($Kind), index: CardIndex) -> (face: k2.R
 	return
 }
 
-wave_menu_draw :: proc(
-	config: GameConfig,
-	session: Session,
-	menu: WaveMenu($Kind),
-) {
+wave_menu_draw :: proc(config: GameConfig, session: Session, menu: WaveMenu($Kind)) {
 	game_draw(config, session)
 	k2.draw_rect(k2.rect_from_pos_size({}, game_screen_size()), k2.color_alpha(k2.BLACK, 108))
 

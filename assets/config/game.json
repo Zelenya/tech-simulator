@@ -267,13 +267,13 @@
       "kind": "ai-mode",
       "title": "AI Mode",
       "description": "Three mini versions of you catch the good stuff. And the bad stuff.",
-      "sprite": "test-player"
+      "sprite": "effects-ai-mode"
     },
     {
       "kind": "continue",
       "title": "Not Yet",
       "description": "Keep playing. We'll ask again.",
-      "sprite": "item-neutral"
+      "sprite": "effects-continue"
     }
   ],
   "items": [
