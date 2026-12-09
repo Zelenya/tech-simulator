@@ -9,6 +9,7 @@ import "core:math/rand"
 Effects :: struct {
 	shake_is_active: bool,
 	shake_elapsed:   f32,
+	camera_offset:   k2.Vec2,
 	dust_timer:      f32,
 	flash_color:     Maybe(k2.Color),
 	flash_timer:     f32,
@@ -100,12 +101,6 @@ effects_update :: proc(config: EffectsConfig, player: Player, effects: ^Effects,
 	particle_dust_update(config, player, effects, dt)
 	particle_pool_update(&effects.particle_pool, dt)
 	shake_update(config, effects, dt)
-}
-
-effects_restore_camera :: proc(effects: Effects) {
-	if effects.shake_is_active {
-		k2.set_camera(nil)
-	}
 }
 
 effects_clear :: proc(effects: ^Effects) {
@@ -254,8 +249,7 @@ shake_update :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {
 			effects.shake_elapsed = 0
 		}
 
-		offset := shake_offset(config, effects^)
-		set_game_camera(offset)
+		effects.camera_offset = shake_offset(config, effects^)
 	}
 }
 

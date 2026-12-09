@@ -61,6 +61,10 @@ app_reload_config :: proc(
 	current: ^ConfigSnapshot,
 	audio: ^AudioState,
 ) -> ^ConfigSnapshot {
+	// Reloading rebuilds the scene. Keep a paused frame and a confirmed pick intact.
+	if app.overlay != nil do return current
+	if picker, ok := app.scene.(WaveMenu(ModifierKind)); ok && picker.pick_elapsed != nil do return current
+
 	candidate, status := game_config_reload(current)
 	if status != .ReadyToReload do return current
 
@@ -119,7 +123,20 @@ app_frame :: proc(
 	allocator: runtime.Allocator,
 	dt: f32,
 ) -> AppFrameResult {
-	// Overlay on top of the current scene:
+	if app.overlay != nil {
+		switch &scene in app.scene {
+		case PlayingScreen:
+			game_draw(config, app.session)
+		case WaveMenu(ModifierKind):
+			wave_menu_draw(config, app.session, scene)
+		case TitleMenuState:
+			game_background_draw(config, 0)
+		case WaveMenu(Difficulty), GameOverMenuState, nil:
+			unreachable()
+		}
+		k2.draw_rect_vec({}, game_screen_size(), {41, 39, 60, 124})
+	}
+
 	switch &overlay in app.overlay {
 	case PauseMenuState:
 		action := menu_pause(config.fonts, &overlay.selected)
@@ -155,7 +172,7 @@ app_frame :: proc(
 		}
 
 	case WaveMenu(ModifierKind):
-		escape := scene.pick_elapsed == nil && k2.key_went_down(.Escape)
+		escape := k2.key_went_down(.Escape)
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
 
 		wave_menu_draw(config, session^, scene)
@@ -183,7 +200,6 @@ app_frame :: proc(
 			}
 		}
 		game_draw(config, session^)
-		effects_restore_camera(session.effects)
 
 	case GameOverMenuState:
 		action := menu_gameover(config.fonts, &scene.selected, session.score, scene.saved)

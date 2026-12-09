@@ -376,6 +376,10 @@ format_score :: proc(score: u32) -> string {
 }
 
 game_draw :: proc(config: GameConfig, session: Session) {
+	if session.effects.camera_offset != {} {
+		set_game_camera(session.effects.camera_offset)
+	}
+	defer set_game_camera()
 	screen := game_screen_size()
 	hud_font := config.fonts.by_kind[.P].font
 	margin := config.hud.margin
@@ -423,7 +427,7 @@ game_draw :: proc(config: GameConfig, session: Session) {
 		width := math.round(bounds.x) + 2 * PADDING_X
 		field := k2.Rect{margin, margin, width, 42}
 		window_draw_bevel(field, RECESSED_BEVEL)
-		// Monogram's visible digits sit below the center of its line box.
+		// Bottom of the text should sit below the center of its line box
 		text_y := field.y + math.round((field.h - bounds.y) / 2) - 3
 		k2.draw_text(label, {field.x + PADDING_X, text_y}, TEXT_SIZE, LETTER_INK, hud_font)
 	}
