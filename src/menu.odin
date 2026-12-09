@@ -42,7 +42,7 @@ menu_title_init :: proc() -> TitleMenuState {
 }
 
 menu_title :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
-	HEADING :: "CV Catcher"
+	HEADING :: "Job Hunt Simulator"
 	TITLE_SCALE :: 1.5
 
 	buttons := [?]MenuButton{{"start", .NewRun}, SETTINGS_BUTTON, QUIT_BUTTON}
@@ -211,7 +211,7 @@ menu_draw_rejection_letter :: proc(paper: k2.Rect, fonts: FontsConfig, score: u3
 	heading := fonts.by_kind[.H1]
 	font := fonts.by_kind[.P]
 	masthead := k2.rect_cut_top(&content, MASTHEAD_HEIGHT, 0)
-	k2.draw_text("CV CATCHER", k2.rect_top_left(masthead), MASTHEAD_SIZE, LETTERHEAD, heading.font)
+	k2.draw_text("JOB HUNT SIMULATOR", k2.rect_top_left(masthead), MASTHEAD_SIZE, LETTERHEAD, heading.font)
 	score_label := fmt.tprint("Final score:", format_score(score))
 	score_width := k2.measure_text(score_label, MASTHEAD_SIZE, font.font).x
 	score_position := k2.rect_top_right(masthead) - k2.Vec2{score_width, 0}

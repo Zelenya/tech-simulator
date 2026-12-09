@@ -12,6 +12,12 @@ NAVY :: k2.Color{30, 49, 104, 255}
 TEAL :: k2.Color{86, 123, 121, 255}
 AMBER :: k2.Color{154, 101, 47, 255}
 
+CARD_STOCK_TINTS :: [?]k2.Color {
+	{222, 186, 118, 255}, // Mustard
+	{128, 193, 197, 255}, // Teal
+	{237, 169, 176, 255}, // Pale rose
+}
+
 MENU_BACKDROP :: k2.Color{41, 39, 60, 124}
 
 // TODO: Make those inks match when we unify background colors:

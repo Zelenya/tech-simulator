@@ -27,6 +27,7 @@ WaveMenuCard :: struct($Kind: typeid) {
 	title:          string,
 	description:    string,
 	sprite:         k2.Texture,
+	stock_tint:     k2.Color,
 	resting_bounds: k2.Rect,
 	hover:          f32, // 0 at rest, 1 when fully focused
 }
@@ -80,7 +81,9 @@ wave_menu_layout :: proc(menu: ^WaveMenu($Kind), config: CardsConfig) {
 	menu.deal_origin = {(screen.x - size.x) / 2, screen.y + DEAL_OFFSCREEN_MARGIN}
 	step := k2.Vec2{0, size.y + config.gap}
 	start := (screen - size - step * f32(len(menu.cards) - 1)) / 2
+	stock_tints := CARD_STOCK_TINTS
 	for &option, i in menu.cards {
+		option.stock_tint = stock_tints[i]
 		option.resting_bounds = k2.rect_from_pos_size(start + f32(i) * step, size)
 		if i == 0 || k2.point_in_rect(mouse, option.resting_bounds) do menu.selected = CardIndex(i)
 	}
@@ -239,7 +242,7 @@ wave_card_draw :: proc(
 		shadow,
 		tint = k2.color_alpha(k2.BLACK, shadow_alpha),
 	)
-	k2.draw_texture_fit(config.sprite, source, face)
+	k2.draw_texture_fit(config.sprite, source, face, tint = card.stock_tint)
 
 	icon := wave_card_box(face, config.icon_box, config.scale)
 	title := wave_card_box(face, config.title_box, config.scale)
@@ -253,6 +256,7 @@ wave_card_draw :: proc(
 		fonts.by_kind[.CardBody],
 		line_gap = -4,
 		punch_field = punch_field,
+		stock_tint = card.stock_tint,
 	)
 }
 
@@ -279,6 +283,7 @@ wave_card_draw_text :: proc(
 	center_y := false,
 	line_gap: f32 = 0,
 	punch_field: Maybe(k2.Rect) = nil,
+	stock_tint := k2.WHITE,
 ) {
 	wrapped, size, bounds := fit_text_into_box(text, box.w, box.h, font.font, font.size, line_gap)
 	pos := k2.rect_top_left(box)
@@ -289,8 +294,15 @@ wave_card_draw_text :: proc(
 		MASK_ALPHA :: 191
 		row_height := field.h / PRINTED_ROWS
 		rows := clamp(math.ceil((pos.y + bounds.y - field.y) / row_height), 0, PRINTED_ROWS)
-		paper := k2.color_alpha(PAPER_WHITE, MASK_ALPHA)
-		if rows > 0 do k2.draw_rect({field.x, field.y, field.w, rows * row_height}, paper)
+		if rows > 0 {
+			// Match the paper under the printed rows after the sprite tint is applied.
+			base := k2.f32_color_from_color(PAPER_WHITE)
+			paper := k2.color_from_f32_color(base * k2.f32_color_from_color(stock_tint))
+			k2.draw_rect(
+				{field.x, field.y, field.w, rows * row_height},
+				k2.color_alpha(paper, MASK_ALPHA),
+			)
+		}
 	}
 	for line in strings.split_lines_iterator(&wrapped) {
 		k2.draw_text(line, pos, size, CARD_INK, font.font)
