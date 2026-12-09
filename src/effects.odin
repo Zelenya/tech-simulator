@@ -188,8 +188,7 @@ floating_text_draw :: proc(config: EffectsConfig, floating_text: FloatingText, f
 	text_x := floating_text.x - (text_width / 2)
 
 	alpha := 1.0 - floating_text.elapsed / config.floating_text_lifetime
-	faded_green := k2.GREEN
-	faded_green[3] = u8(alpha * 255)
+	faded_green := color_scale_alpha(k2.GREEN, alpha)
 
 	k2.draw_text(text, {text_x, floating_text.y}, config.floating_text_size, faded_green, font)
 }
@@ -299,6 +298,7 @@ particle_dust_spawn :: proc(
 	pos: k2.Vec2,
 	vx: f32,
 ) {
+	DUST_ALPHA :: 210
 	if len(particle_pool) == cap(particle_pool) do return
 
 	append_elem(
@@ -318,7 +318,7 @@ particle_dust_spawn :: proc(
 				config.dust_lifetime_min_multiplier * config.particle_lifetime,
 				config.particle_lifetime,
 			),
-			color    = k2.color_alpha(k2.WHITE, 210), // TODO: Brown?
+			color    = k2.color_alpha(k2.WHITE, DUST_ALPHA), // TODO: Brown?
 			size     = rand.float32_range(
 				config.dust_size_min_multiplier * config.particle_size,
 				config.dust_size_max_multiplier * config.particle_size,
@@ -371,8 +371,7 @@ particles_spawn :: proc(config: EffectsConfig, particle_pool: ^[dynamic]Particle
 
 particle_draw :: proc(particle: Particle) {
 	alpha := 1.0 - particle.elapsed / particle.lifetime
-	color := particle.color
-	color[3] = u8(alpha * f32(particle.color[3]))
+	color := color_scale_alpha(particle.color, alpha)
 	k2.draw_rect({particle.x, particle.y, particle.size, particle.size}, color)
 }
 
@@ -407,6 +406,7 @@ floor_debris_spawn :: proc(
 	screen_width: f32,
 	outcome: ItemOutcome,
 ) {
+	PAPER_ALPHA :: 245
 	if outcome.kind == .CaughtGood do return
 
 	available := cap(debris.pieces) - len(debris.pieces)
@@ -446,7 +446,7 @@ floor_debris_spawn :: proc(
 			height      = height,
 			color       = k2.color_alpha(
 				paper_colors[rand.int_range(0, len(paper_colors), gen)],
-				245,
+				PAPER_ALPHA,
 			),
 		}
 		append_elem(&debris.pieces, piece)
@@ -549,8 +549,7 @@ effects_draw_floor :: proc(effects: Effects) {
 		// https://quakatoo.com/logs/2025/jan/03-tddef-tut/#:~:text=The%20parabola%20calculation
 		lift := 4 * piece.peak_height * t * (1 - t)
 		fade := clamp((piece.expires_at - effects.floor_debris.time) / FADE_DURATION, 0, 1)
-		color := piece.color
-		color[3] = u8(f32(color[3]) * fade)
+		color := color_scale_alpha(piece.color, fade)
 		size := k2.Vec2{piece.width, piece.height}
 		origin := size / 2
 		position := k2.Vec2{math.round(piece.x), math.round(piece.y - lift)} - {0, origin.y}

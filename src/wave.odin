@@ -204,10 +204,7 @@ wave_card_bounds :: proc(menu: WaveMenu($Kind), index: CardIndex) -> (face: k2.R
 	return
 }
 
-wave_menu_draw :: proc(config: GameConfig, session: Session, menu: WaveMenu($Kind)) {
-	game_draw(config, session)
-	k2.draw_rect(k2.rect_from_pos_size({}, game_screen_size()), k2.color_alpha(k2.BLACK, 108))
-
+wave_menu_draw_cards :: proc(config: GameConfig, menu: WaveMenu($Kind)) {
 	dealt_count := wave_menu_dealt_count(menu)
 	for index in CardIndex(0) ..< CardIndex(dealt_count) {
 		if menu.pick_elapsed != nil && index == menu.selected do continue
@@ -228,10 +225,14 @@ wave_card_draw :: proc(
 	config: CardsConfig,
 	fonts: FontsConfig,
 ) {
+	SHADOW_OFFSET_Y :: 3
+	RESTING_SHADOW_ALPHA, FOCUSED_SHADOW_ALPHA :: 60, 106
+	PUNCH_FIELD_IN_SPRITE :: k2.Rect{51, 52, 143, 28}
+
 	source := k2.get_texture_rect(config.sprite)
 	shadow := face
-	shadow.y += 3 + lift
-	shadow_alpha := u8(60 + 46 * card.hover)
+	shadow.y += SHADOW_OFFSET_Y + lift
+	shadow_alpha := u8(math.lerp(f32(RESTING_SHADOW_ALPHA), FOCUSED_SHADOW_ALPHA, card.hover))
 	k2.draw_texture_fit(
 		config.sprite,
 		source,
@@ -243,7 +244,7 @@ wave_card_draw :: proc(
 	icon := wave_card_box(face, config.icon_box, config.scale)
 	title := wave_card_box(face, config.title_box, config.scale)
 	body := wave_card_box(face, config.description_box, config.scale)
-	punch_field := wave_card_box(face, {51, 52, 143, 28}, config.scale)
+	punch_field := wave_card_box(face, PUNCH_FIELD_IN_SPRITE, config.scale)
 	wave_card_draw_icon(card.sprite, icon)
 	wave_card_draw_text(card.title, title, fonts.by_kind[.CardTitle], center_y = true)
 	wave_card_draw_text(
@@ -284,9 +285,11 @@ wave_card_draw_text :: proc(
 	if center_y do pos.y += math.floor((box.h - bounds.y) / 2)
 	if field, ok := punch_field.?; ok {
 		// Hide whole printed rows wherever the effect text overlaps the punch field
-		row_height := field.h / 4
-		rows := clamp(math.ceil((pos.y + bounds.y - field.y) / row_height), 0, 4)
-		paper := k2.color_alpha(PAPER_WHITE, 191)
+		PRINTED_ROWS :: 4
+		MASK_ALPHA :: 191
+		row_height := field.h / PRINTED_ROWS
+		rows := clamp(math.ceil((pos.y + bounds.y - field.y) / row_height), 0, PRINTED_ROWS)
+		paper := k2.color_alpha(PAPER_WHITE, MASK_ALPHA)
 		if rows > 0 do k2.draw_rect({field.x, field.y, field.w, rows * row_height}, paper)
 	}
 	for line in strings.split_lines_iterator(&wrapped) {

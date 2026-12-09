@@ -79,11 +79,19 @@ window_footer_button_rect :: proc(content: ^k2.Rect) -> k2.Rect {
 	return k2.rect_cut_right(&footer, BUTTON_SIZE.x, 0)
 }
 
-window_draw_button :: proc(label: string, box: k2.Rect, font: k2.Font, selected: bool) {
+window_draw_button :: proc(
+	label: string,
+	box: k2.Rect,
+	font: k2.Font,
+	selected: bool,
+	enabled := true,
+) {
 	colors := RAISED_BEVEL
-	colors.face = INDIGO if selected else RECESSED_BEVEL.face
+	highlighted := selected && enabled
+	colors.face = INDIGO if highlighted else RECESSED_BEVEL.face
 	window_draw_bevel(box, colors)
-	ink := PAPER_WHITE if selected else RAISED_BEVEL.bottom_right
+	ink := PAPER_WHITE if highlighted else RAISED_BEVEL.bottom_right
+	if !enabled do ink = RECESSED_BEVEL.top_left
 	window_draw_label(label, box, font, ink, .Center)
 }
 

@@ -487,7 +487,7 @@ game_background_draw :: proc(config: GameConfig, tutorial_timer: f32) {
 
 @(private = "file")
 game_tutorial_draw :: proc(board: k2.Rect, font_config: FontConfig, time_left: f32) {
-	alpha := u8(255 * min(1, time_left / TUTORIAL_FADE_DURATION))
+	opacity := min(1, time_left / TUTORIAL_FADE_DURATION)
 	text_size := board.h / 4 // TODO: Need to do smarter wrap here
 	center := k2.rect_center(board)
 	lines := [?]struct {
@@ -497,6 +497,12 @@ game_tutorial_draw :: proc(board: k2.Rect, font_config: FontConfig, time_left: f
 	for line, i in lines {
 		line_center := center + k2.Vec2{0, (f32(i) - 0.5) * text_size * 1.3}
 		pos := line_center - k2.measure_text(line.label, text_size, font_config.font) / 2
-		k2.draw_text(line.label, pos, text_size, k2.color_alpha(line.ink, alpha), font_config.font)
+		k2.draw_text(
+			line.label,
+			pos,
+			text_size,
+			color_scale_alpha(line.ink, opacity),
+			font_config.font,
+		)
 	}
 }

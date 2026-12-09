@@ -26,6 +26,12 @@ MenuButton :: struct {
 	action: MenuAction,
 }
 
+@(private = "file")
+SETTINGS_BUTTON :: MenuButton{"desk setup", .Settings}
+
+@(private = "file")
+QUIT_BUTTON :: MenuButton{"quit tech", .Quit}
+
 TitleMenuState :: struct {
 	selected: MenuRowIndex,
 	papers:   MenuPapers,
@@ -35,12 +41,17 @@ menu_title_init :: proc() -> TitleMenuState {
 	return {selected = FIRST_MENU_ROW, papers = menu_papers_init()}
 }
 
-menu_title :: proc(config: GameConfig, state: ^TitleMenuState, dt: f32) -> MenuAction {
-	if document, found := config.items[.Normal]; found {
-		menu_papers_make_it_rain(document.sprite, &state.papers, dt)
-	}
-	buttons := [?]MenuButton{{"start", .NewRun}, {"desk setup", .Settings}, {"quit tech", .Quit}}
-	return menu_buttons(config.fonts, &state.selected, "CV Catcher", buttons)
+menu_title :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
+	HEADING :: "CV Catcher"
+	TITLE_SCALE :: 1.5
+
+	buttons := [?]MenuButton{{"start", .NewRun}, SETTINGS_BUTTON, QUIT_BUTTON}
+	title := fonts.by_kind[.H1]
+	text_size := title.size * TITLE_SCALE
+	heading_size := k2.measure_text(HEADING, text_size, title.font)
+	heading_position, rows := menu_button_layout(heading_size, len(buttons))
+	k2.draw_text(HEADING, heading_position, text_size, PAPER_WHITE, title.font)
+	return menu_button_rows(title.font, selection, buttons, rows)
 }
 
 @(private = "file")
@@ -62,7 +73,7 @@ menu_papers_init :: proc() -> MenuPapers {
 	MIN_HEIGHT, MAX_HEIGHT :: 30, 60
 	MIN_FALL_SPEED, MAX_FALL_SPEED :: 80, 160
 	MIN_SWAY, MAX_SWAY :: 3, 6
-	MIN_OPACITY, MAX_OPACITY :: 80, 142
+	FAR_OPACITY, NEAR_OPACITY :: 0.85, 1.0
 
 	papers: MenuPapers
 	random := rand.create(u64(MENU_PAPER_COUNT))
@@ -77,16 +88,17 @@ menu_papers_init :: proc() -> MenuPapers {
 		paper.height = MIN_HEIGHT + (MAX_HEIGHT - MIN_HEIGHT) * depth
 		paper.fall_speed = MIN_FALL_SPEED + (MAX_FALL_SPEED - MIN_FALL_SPEED) * depth
 		paper.sway_amplitude = MIN_SWAY + (MAX_SWAY - MIN_SWAY) * depth
-		paper.opacity = MIN_OPACITY + (MAX_OPACITY - MIN_OPACITY) * depth
+		paper.opacity = math.lerp(f32(FAR_OPACITY), NEAR_OPACITY, depth)
 	}
 	return papers
 }
 
-@(private = "file")
-menu_papers_make_it_rain :: proc(sprite: k2.Texture, papers: ^MenuPapers, dt: f32) {
+menu_title_draw_papers :: proc(config: GameConfig, papers: ^MenuPapers, dt: f32) {
 	MAX_TILT_RADIANS :: 0.10
-	CENTER_OPACITY_FACTOR :: 0.5
 
+	document, found := config.items[.Normal]
+	if !found do return
+	sprite := document.sprite
 	source := k2.get_texture_rect(sprite)
 	aspect := source.w / source.h
 	screen := game_screen_size()
@@ -104,11 +116,6 @@ menu_papers_make_it_rain :: proc(sprite: k2.Texture, papers: ^MenuPapers, dt: f3
 		x := paper.lane * screen.x + math.sin(flutter_angle) * paper.sway_amplitude
 		rotation := MAX_TILT_RADIANS * math.cos(flutter_angle)
 
-		// Fade close to the title and buttons to keep those readable
-		distance := clamp(abs(x - screen.x / 2) / MENU_BUTTON_SIZE.x, 0, 1)
-		fade := CENTER_OPACITY_FACTOR + (1 - CENTER_OPACITY_FACTOR) * distance
-		opacity := u8(paper.opacity * fade)
-
 		dest := k2.rect_from_pos_size({x, y}, size)
 		k2.draw_texture_fit(
 			sprite,
@@ -116,7 +123,7 @@ menu_papers_make_it_rain :: proc(sprite: k2.Texture, papers: ^MenuPapers, dt: f3
 			dest,
 			size / 2,
 			rotation,
-			k2.color_alpha(k2.WHITE, opacity),
+			color_scale_alpha(k2.WHITE, paper.opacity),
 		)
 	}
 }
@@ -133,8 +140,8 @@ menu_pause :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
 	buttons := [?]MenuButton {
 		{"back to work", .Continue},
 		{"restart", .NewRun},
-		{"desk setup", .Settings},
-		{"quit tech", .Quit},
+		SETTINGS_BUTTON,
+		QUIT_BUTTON,
 	}
 	font := fonts.by_kind[.H1].font
 	content := window_draw_dialog("coffee break", DIALOG, font)
@@ -143,10 +150,7 @@ menu_pause :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
 	for &row, i in rows {
 		row = k2.rect_cut_top(&content, row_height, 0 if i == 0 else BUTTON_GAP)
 	}
-	action := menu_button_input(selection, buttons, rows)
-	for button, i in buttons {
-		window_draw_button(button.label, rows[i], font, MenuRowIndex(i) == selection^)
-	}
+	action := menu_button_rows(font, selection, buttons, rows)
 	return .Continue if k2.key_went_down(.Escape) else action
 }
 
@@ -174,7 +178,7 @@ menu_gameover :: proc(
 	paper_size.x = clamp(screen.x - 2 * OUTER_MARGIN, MENU_BUTTON_SIZE.x, PAPER_SIZE.x)
 	position, rows := menu_button_layout(paper_size, len(buttons))
 	menu_draw_rejection_letter(k2.rect_from_pos_size(position, paper_size), fonts, score)
-	action := menu_button_rows(fonts.by_kind[.P], selection, buttons, rows)
+	action := menu_button_rows(fonts.by_kind[.H1].font, selection, buttons, rows)
 	return .NewRun if k2.key_went_down(.R) else action
 }
 
@@ -186,6 +190,9 @@ menu_draw_rejection_letter :: proc(paper: k2.Rect, fonts: FontsConfig, score: u3
 	SHADOW_ALPHA :: 52
 	PAPER_PADDING :: k2.Vec2{40, 32}
 	MASTHEAD_SIZE :: 20
+	MASTHEAD_HEIGHT :: 24
+	RULE_THICKNESS, GAP_ABOVE_RULE :: 3, 8
+	BODY_GAP :: 24
 
 	BODY ::
 		"Thank you for your interest in joining our team.\n" +
@@ -203,15 +210,15 @@ menu_draw_rejection_letter :: proc(paper: k2.Rect, fonts: FontsConfig, score: u3
 
 	heading := fonts.by_kind[.H1]
 	font := fonts.by_kind[.P]
-	masthead := k2.rect_cut_top(&content, 24, 0)
+	masthead := k2.rect_cut_top(&content, MASTHEAD_HEIGHT, 0)
 	k2.draw_text("CV CATCHER", k2.rect_top_left(masthead), MASTHEAD_SIZE, LETTERHEAD, heading.font)
 	score_label := fmt.tprint("Final score:", format_score(score))
 	score_width := k2.measure_text(score_label, MASTHEAD_SIZE, font.font).x
 	score_position := k2.rect_top_right(masthead) - k2.Vec2{score_width, 0}
 	k2.draw_text(score_label, score_position, MASTHEAD_SIZE, LETTER_INK, font.font)
-	k2.draw_rect(k2.rect_cut_top(&content, 3, 8), LETTERHEAD)
+	k2.draw_rect(k2.rect_cut_top(&content, RULE_THICKNESS, GAP_ABOVE_RULE), LETTERHEAD)
 
-	k2.rect_cut_top(&content, 24, 0)
+	k2.rect_cut_top(&content, BODY_GAP, 0)
 	bounds := k2.measure_text(BODY, font.size, font.font)
 	size := font.size * min(1, content.w / bounds.x, content.h / bounds.y)
 	k2.draw_text(BODY, k2.rect_top_left(content), size, LETTER_INK, font.font)
@@ -226,7 +233,8 @@ SettingsControl :: enum {
 
 SettingsMenuState :: struct {
 	selected:    SettingsControl,
-	grab_offset: Maybe(f32), // To avoid jumping, remember the point where the thumb was grabbed
+	// To avoid jumping, remember the point where the thumb was grabbed
+	grab_offset: Maybe(f32),
 }
 
 @(private = "file")
@@ -252,7 +260,7 @@ menu_settings :: proc(
 	VOLUME_STEP :: 10
 
 	font := fonts.by_kind[.H1].font
-	content := window_draw_dialog("desk setup", DIALOG, font)
+	content := window_draw_dialog(SETTINGS_BUTTON.label, DIALOG, font)
 	back_box := window_footer_button_rect(&content)
 	music_row := window_slider_row(&content)
 	sounds_row := window_slider_row(&content, SLIDER_ROW_GAP)
@@ -334,21 +342,6 @@ menu_settings :: proc(
 	return back
 }
 
-
-@(private = "file")
-menu_buttons :: proc(
-	fonts: FontsConfig,
-	selection: ^MenuRowIndex,
-	heading: string,
-	buttons: [$N]MenuButton,
-) -> MenuAction {
-	title := fonts.by_kind[.H1]
-	header_size := k2.measure_text(heading, title.size, title.font)
-	heading_position, rows := menu_button_layout(header_size, N)
-	k2.draw_text(heading, heading_position, title.size, k2.BLACK, title.font)
-	return menu_button_rows(fonts.by_kind[.P], selection, buttons, rows)
-}
-
 @(private = "file")
 menu_button_layout :: proc(
 	header_size: k2.Vec2,
@@ -365,7 +358,7 @@ menu_button_layout :: proc(
 	block_height := header_size.y + HEADING_GAP + f32(N) * step - ROW_GAP
 	heading_position = center - k2.Vec2{header_size.x, block_height} / 2
 
-	pos := k2.Vec2{
+	pos := k2.Vec2 {
 		center.x - MENU_BUTTON_SIZE.x / 2,
 		heading_position.y + header_size.y + HEADING_GAP,
 	}
@@ -378,26 +371,7 @@ menu_button_layout :: proc(
 
 @(private = "file")
 menu_button_rows :: proc(
-	button_font: FontConfig,
-	selection: ^MenuRowIndex,
-	buttons: [$N]MenuButton,
-	rows: [N]k2.Rect,
-) -> MenuAction {
-	action := menu_button_input(selection, buttons, rows)
-	for button, i in buttons {
-		menu_button_draw(
-			button.label,
-			rows[i],
-			button_font,
-			MenuRowIndex(i) == selection^,
-			button.action != .NoAction,
-		)
-	}
-	return action
-}
-
-@(private = "file")
-menu_button_input :: proc(
+	font: k2.Font,
 	selection: ^MenuRowIndex,
 	buttons: [$N]MenuButton,
 	rows: [N]k2.Rect,
@@ -424,24 +398,18 @@ menu_button_input :: proc(
 		selection^ = row_index
 	}
 
+	for button, i in buttons {
+		window_draw_button(
+			button.label,
+			rows[i],
+			font,
+			MenuRowIndex(i) == selection^,
+			button.action != .NoAction,
+		)
+	}
+
 	if clicked || k2.key_went_down(.Enter) || k2.key_went_down(.Space) {
 		return buttons[selection^].action
 	}
 	return .NoAction
-}
-
-@(private = "file")
-menu_button_draw :: proc(
-	label: string,
-	box: k2.Rect,
-	font: FontConfig,
-	selected: bool,
-	enabled := true,
-) {
-	k2.draw_rect(box, k2.WHITE if enabled else k2.LIGHT_GRAY)
-	if selected && enabled do k2.draw_rect_outline(box, 5, k2.color_alpha(k2.GREEN, 200))
-	center := k2.rect_center(box)
-	size := font.size
-	position := center - k2.measure_text(label, size, font.font) / 2
-	k2.draw_text(label, position, size, k2.BLACK if enabled else k2.DARK_GRAY, font.font)
 }

@@ -12,6 +12,12 @@ NAVY :: k2.Color{30, 49, 104, 255}
 TEAL :: k2.Color{86, 123, 121, 255}
 AMBER :: k2.Color{154, 101, 47, 255}
 
+MENU_BACKDROP :: k2.Color{41, 39, 60, 124}
+
 // TODO: Make those inks match when we unify background colors:
 CARD_INK :: k2.Color{58, 39, 32, 255}
 LETTER_INK :: k2.Color{52, 45, 49, 255}
+
+color_scale_alpha :: proc(color: k2.Color, fraction: f32) -> k2.Color {
+	return k2.color_alpha(color, u8(f32(color.a) * fraction))
+}

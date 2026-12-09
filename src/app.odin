@@ -30,14 +30,9 @@ PauseMenuState :: struct {
 	selected: MenuRowIndex,
 }
 
-SettingsOverlay :: struct {
-	controls:        SettingsMenuState,
-	return_to_pause: bool,
-}
-
 Overlay :: union {
 	PauseMenuState,
-	SettingsOverlay,
+	SettingsMenuState,
 }
 
 app_init :: proc(app: ^AppState, config: GameConfig, allocator: runtime.Allocator) {
@@ -123,70 +118,11 @@ app_frame :: proc(
 	allocator: runtime.Allocator,
 	dt: f32,
 ) -> AppFrameResult {
-	if app.overlay != nil {
-		switch &scene in app.scene {
-		case PlayingScreen:
-			game_draw(config, app.session)
-		case WaveMenu(ModifierKind):
-			wave_menu_draw(config, app.session, scene)
-		case TitleMenuState:
-			game_background_draw(config, 0)
-		case WaveMenu(Difficulty), GameOverMenuState, nil:
-			unreachable()
-		}
-		k2.draw_rect_vec({}, game_screen_size(), {41, 39, 60, 124})
-	}
-
-	switch &overlay in app.overlay {
-	case PauseMenuState:
-		action := menu_pause(config.fonts, &overlay.selected)
-		return app_menu_action(app, action, config, allocator)
-	case SettingsOverlay:
-		audio_settings := audio.settings
-		if menu_settings(config.fonts, &overlay.controls, &audio_settings) {
-			app_close_settings(app, overlay)
-		}
-		audio_set_settings(audio, audio_settings, config.sounds)
-		return .KeepRunning
-	case nil:
-	}
-
-	// The "actual" scene (game state):
 	session := &app.session
-	switch &scene in app.scene {
-
-	case TitleMenuState:
-		action := menu_title(config, &scene, dt)
-		return app_menu_action(app, action, config, allocator)
-
-	case WaveMenu(Difficulty):
-		escape := scene.pick_elapsed == nil && k2.key_went_down(.Escape)
-		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
-		wave_menu_draw(config, game_starting_state(config, .Easy), scene)
-		if picked {
-			session^ = game_init(allocator, config, choice)
-			session.tutorial_timer = TUTORIAL_DURATION
-			app.scene = PlayingScreen{}
-		} else if escape {
-			app.scene = menu_title_init()
-		}
-
-	case WaveMenu(ModifierKind):
-		escape := k2.key_went_down(.Escape)
-		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
-
-		wave_menu_draw(config, session^, scene)
-		if picked {
-			wave_next(config, session, choice)
-			app.scene = PlayingScreen{}
-		} else if escape {
-			app.overlay = PauseMenuState {
-				selected = FIRST_MENU_ROW,
-			}
-		}
-
-	case PlayingScreen:
-		switch game_update(config, session, dt) {
+	if _, playing := app.scene.(PlayingScreen); playing && app.overlay == nil {
+		update := game_update(config, session, dt)
+		game_draw(config, session^)
+		switch update {
 		case .Continue:
 		case .ChooseModifier:
 			app.scene = wave_modifier_init(config, len(session.modifier_picks))
@@ -199,7 +135,60 @@ app_frame :: proc(
 				selected = FIRST_MENU_ROW,
 			}
 		}
-		game_draw(config, session^)
+		return .KeepRunning
+	}
+
+	app_draw_menu_backdrop(app, config, dt)
+	switch &overlay in app.overlay {
+	case PauseMenuState:
+		action := menu_pause(config.fonts, &overlay.selected)
+		return app_menu_action(app, action, config, allocator)
+	case SettingsMenuState:
+		audio_settings := audio.settings
+		if menu_settings(config.fonts, &overlay, &audio_settings) {
+			if title, from_title := &app.scene.(TitleMenuState); from_title {
+				title.selected = FIRST_MENU_ROW
+				app.overlay = nil
+			} else {
+				app.overlay = PauseMenuState {
+					selected = FIRST_MENU_ROW,
+				}
+			}
+		}
+		audio_set_settings(audio, audio_settings, config.sounds)
+		return .KeepRunning
+	case nil:
+	}
+
+	switch &scene in app.scene {
+	case TitleMenuState:
+		action := menu_title(config.fonts, &scene.selected)
+		return app_menu_action(app, action, config, allocator)
+
+	case WaveMenu(Difficulty):
+		escape := scene.pick_elapsed == nil && k2.key_went_down(.Escape)
+		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
+		wave_menu_draw_cards(config, scene)
+		if picked {
+			session^ = game_init(allocator, config, choice)
+			session.tutorial_timer = TUTORIAL_DURATION
+			app.scene = PlayingScreen{}
+		} else if escape {
+			app.scene = menu_title_init()
+		}
+
+	case WaveMenu(ModifierKind):
+		escape := k2.key_went_down(.Escape)
+		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
+		wave_menu_draw_cards(config, scene)
+		if picked {
+			wave_next(config, session, choice)
+			app.scene = PlayingScreen{}
+		} else if escape {
+			app.overlay = PauseMenuState {
+				selected = FIRST_MENU_ROW,
+			}
+		}
 
 	case GameOverMenuState:
 		action := menu_gameover(config.fonts, &scene.selected, session.score, scene.saved)
@@ -215,10 +204,32 @@ app_frame :: proc(
 			}
 		}
 		return app_menu_action(app, action, config, allocator)
-	case nil:
+	case PlayingScreen, nil:
 		unreachable()
 	}
 	return .KeepRunning
+}
+
+@(private = "file")
+app_draw_menu_backdrop :: proc(app: ^AppState, config: GameConfig, dt: f32) {
+	switch &scene in app.scene {
+	case TitleMenuState, GameOverMenuState:
+		game_background_draw(config, 0)
+		if title, ok := &app.scene.(TitleMenuState); ok && app.overlay == nil {
+			menu_title_draw_papers(config, &title.papers, dt)
+		}
+	case WaveMenu(Difficulty):
+		game_draw(config, game_starting_state(config, .Easy))
+	case PlayingScreen:
+		game_draw(config, app.session)
+	case WaveMenu(ModifierKind):
+		game_draw(config, app.session)
+		// A paused card picker stays behind the dialog
+		if app.overlay != nil do wave_menu_draw_cards(config, scene)
+	case nil:
+		unreachable()
+	}
+	k2.draw_rect_vec({}, game_screen_size(), MENU_BACKDROP)
 }
 
 app_menu_action :: proc(
@@ -237,34 +248,12 @@ app_menu_action :: proc(
 		app.overlay = nil
 		app.scene = wave_menu_init(config.cards, config.difficulties)
 	case .Settings:
-		app_open_settings(app)
+		app.overlay = SettingsMenuState{}
 	case .Quit:
 		return .Quit
 	}
 	return .KeepRunning
 }
-
-app_open_settings :: proc(app: ^AppState) {
-	_, paused := app.overlay.(PauseMenuState)
-	#partial switch &title in app.scene {
-	case TitleMenuState:
-		title.selected = FIRST_MENU_ROW
-	}
-	app.overlay = SettingsOverlay {
-		return_to_pause = paused,
-	}
-}
-
-app_close_settings :: proc(app: ^AppState, settings: SettingsOverlay) {
-	if settings.return_to_pause {
-		app.overlay = PauseMenuState {
-			selected = FIRST_MENU_ROW,
-		}
-	} else {
-		app.overlay = nil
-	}
-}
-
 
 when ODIN_DEBUG {
 	debug_session_init :: proc(
