@@ -237,7 +237,7 @@
       "kind": "automate-pipeline",
       "title": "Automate Pipeline",
       "description": "Opportunities fall faster through the top third, then slower.",
-      "sprite": "item-neutral"
+      "sprite": "effects-automation-pipeline"
     },
     {
       "kind": "blind-application",
@@ -261,7 +261,7 @@
       "kind": "imposter-syndrome",
       "title": "Imposter Syndrome",
       "description": "Hide the score.",
-      "sprite": "item-neutral"
+      "sprite": "effects-imposter"
     },
     {
       "kind": "ai-mode",

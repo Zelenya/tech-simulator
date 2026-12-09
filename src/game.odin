@@ -95,33 +95,32 @@ Session :: struct {
 	tutorial_timer:   f32,
 }
 
+game_starting_state :: proc(config: GameConfig, difficulty: Difficulty) -> Session {
+	return Session {
+		player = player_init(config.player),
+		rules = game_rules_build(config, difficulty, nil),
+		difficulty = difficulty,
+		lives = i8(config.difficulties[difficulty].lives),
+	}
+}
+
 game_init :: proc(
 	allocator: runtime.Allocator,
 	config: GameConfig,
 	difficulty: Difficulty,
 ) -> Session {
-	settings := config.difficulties[difficulty]
-
-	return Session {
-		player         = player_init(config.player),
-		item_catalog   = item_catalog_init(allocator, config.items, config.item_pool),
-		item_pool      = item_pool_init(
-			allocator,
-			config.item_pool.hard_cap,
-			settings.spawn_interval,
-		),
-		rules          = game_rules_build(config, difficulty, nil),
-		modifiers      = modifier_system_init(allocator),
-		difficulty     = difficulty,
-		// TODO: Max is number of waves
-		modifier_picks = make([dynamic]ModifierKind, 0, 5, allocator),
-		effects        = effects_init(allocator, config.effects),
-		combo          = 0,
-		score          = 0,
-		lives          = cast(i8)settings.lives,
-		wave_timer     = 0,
-		elapsed_time   = 0,
-	}
+	session := game_starting_state(config, difficulty)
+	session.item_catalog = item_catalog_init(allocator, config.items, config.item_pool)
+	session.item_pool = item_pool_init(
+		allocator,
+		config.item_pool.hard_cap,
+		session.rules.item_spawn_interval,
+	)
+	session.modifiers = modifier_system_init(allocator)
+	// TODO: Max is number of waves
+	session.modifier_picks = make([dynamic]ModifierKind, 0, 5, allocator)
+	session.effects = effects_init(allocator, config.effects)
+	return session
 }
 
 when ODIN_DEBUG {

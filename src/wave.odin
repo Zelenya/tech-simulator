@@ -205,19 +205,22 @@ wave_card_bounds :: proc(menu: WaveMenu($Kind), index: CardIndex) -> (face: k2.R
 }
 
 wave_menu_draw :: proc(
-	cards_config: CardsConfig,
-	fonts_config: FontsConfig,
+	config: GameConfig,
+	session: Session,
 	menu: WaveMenu($Kind),
 ) {
+	game_draw(config, session)
+	k2.draw_rect(k2.rect_from_pos_size({}, game_screen_size()), k2.color_alpha(k2.BLACK, 108))
+
 	dealt_count := wave_menu_dealt_count(menu)
 	for index in CardIndex(0) ..< CardIndex(dealt_count) {
 		if menu.pick_elapsed != nil && index == menu.selected do continue
 		face, lift := wave_card_bounds(menu, index)
-		wave_card_draw(menu.cards[index], face, lift, cards_config, fonts_config)
+		wave_card_draw(menu.cards[index], face, lift, config.cards, config.fonts)
 	}
 	if index, ok := menu.selected.?; ok && menu.pick_elapsed != nil && int(index) < dealt_count {
 		face, lift := wave_card_bounds(menu, index)
-		wave_card_draw(menu.cards[index], face, lift, cards_config, fonts_config)
+		wave_card_draw(menu.cards[index], face, lift, config.cards, config.fonts)
 	}
 }
 

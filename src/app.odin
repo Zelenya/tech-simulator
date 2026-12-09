@@ -145,7 +145,8 @@ app_frame :: proc(
 	case WaveMenu(Difficulty):
 		escape := scene.pick_elapsed == nil && k2.key_went_down(.Escape)
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
-		wave_menu_draw(config.cards, config.fonts, scene)
+		difficulty := scene.cards[scene.selected.? or_else 0].kind
+		wave_menu_draw(config, game_starting_state(config, difficulty), scene)
 		if picked {
 			session^ = game_init(allocator, config, choice)
 			session.tutorial_timer = TUTORIAL_DURATION
@@ -158,12 +159,7 @@ app_frame :: proc(
 		escape := scene.pick_elapsed == nil && k2.key_went_down(.Escape)
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
 
-		// Draw the game in the background.
-		// TODO: We should to do this for menu and so on...
-		game_draw(config, session^)
-		k2.draw_rect(k2.rect_from_pos_size({}, game_screen_size()), k2.color_alpha(k2.BLACK, 108))
-
-		wave_menu_draw(config.cards, config.fonts, scene)
+		wave_menu_draw(config, session^, scene)
 		if picked {
 			wave_next(config, session, choice)
 			app.scene = PlayingScreen{}
