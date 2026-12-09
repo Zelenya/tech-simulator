@@ -284,9 +284,11 @@ item_update :: proc(
 		}
 	}
 
-	if item_is_good(def) && rules.good_catch_magnet > 1 {
-		dir := player.x - item.x
-		item.x += dir * min(rules.good_catch_magnet * dt, 1)
+	if rules.good_catch_magnet > 1 && item_is_good(def) {
+		to_player := (player.x + player.width / 2) - (item.x + item.width / 2)
+		if abs(to_player) <= 2 * player.width {
+			item.x += to_player * min(rules.good_catch_magnet * dt, 1)
+		}
 	}
 }
 
