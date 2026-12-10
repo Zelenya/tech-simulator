@@ -489,6 +489,16 @@ parse_game_config :: proc(
 	config: GameConfig,
 	err: Maybe(string),
 ) {
+	for difficulty in raw.difficulties {
+		interval := difficulty.spawn_interval
+		for wave, i in raw.waves {
+			if i > 0 do interval *= wave.spawn_multiplier
+			if !(interval > 0 && interval <= max(f32)) {
+				return {}, fmt.tprintf("Invalid spawn interval %v for '%v' on wave %v: expected a positive, finite duration", interval, difficulty.kind, i + 1)
+			}
+		}
+	}
+
 	defer if err != nil {
 		game_config_destroy(&config)
 	}

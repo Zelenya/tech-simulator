@@ -148,7 +148,7 @@ when ODIN_DEBUG {
 		session.elapsed_time = snapshot.elapsed_seconds
 		game_session_rebuild(config, &session)
 		// Note: This is different from "normal" hot reload, but might want to unify later
-		session.item_pool.spawn_cooldown = session.rules.item_spawn_interval
+		session.item_pool.spawn_cooldown = f64(session.rules.item_spawn_interval)
 		for modifier in snapshot.modifier_picks {
 			modifier_runtime_init(&session.modifiers, modifier)
 		}
@@ -223,16 +223,8 @@ game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2
 		ai_players_update(config.player, session.ai_players[:], screen.x, dt)
 	}
 
-	item_pool_update_spawn(
-		config,
-		session.rules,
-		session.item_catalog,
-		&session.item_pool,
-		screen.x,
-		dt,
-	)
-
 	item_outcomes := item_pool_update(
+		config.items,
 		session.rules,
 		player,
 		session.item_catalog,

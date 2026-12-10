@@ -2,6 +2,7 @@ package game
 
 import k2 "../karl2d"
 import "base:runtime"
+import "core:math"
 import "core:math/rand"
 
 // TODO: I'm not happy with this shape, see more usage and re-shape
@@ -408,7 +409,7 @@ get_item_color :: proc(preference: Maybe(ItemKind), item: ItemConfig) -> k2.Colo
 ItemPool :: struct {
 	items:          [dynamic]Item,
 	normal_active:  u8,
-	spawn_cooldown: f32,
+	spawn_cooldown: f64,
 	seed:           u32,
 	kind_random:    rand.Default_Random_State,
 }
@@ -425,34 +426,41 @@ item_pool_init :: proc(
 	return ItemPool {
 		items = make([dynamic]Item, 0, hard_cap, allocator),
 		normal_active = 0,
-		spawn_cooldown = spawn_cooldown,
+		spawn_cooldown = f64(spawn_cooldown),
 		seed = kind_seed,
 		kind_random = rand.create(u64(kind_seed)),
 	}
 }
 
-// Uses primitive cooldown based on dt
-// TODO: Merge these two into one
-item_pool_update_spawn :: proc(
-	config: GameConfig,
+@(private = "file")
+item_pool_spawn_due :: proc(
+	items_config: map[ItemKind]ItemConfig,
 	rules: GameRules,
 	item_catalog: ItemCatalog,
 	item_pool: ^ItemPool,
 	screen_x: f32,
 	dt: f32,
 ) {
-	item_pool.spawn_cooldown -= dt
-	if item_pool.spawn_cooldown <= 0 {
-		item_pool.spawn_cooldown = rules.item_spawn_interval
-		item_pool_try_spawn(
-			config.items,
+	item_pool.spawn_cooldown -= f64(dt)
+	if item_pool.spawn_cooldown > 0 do return
+
+	interval := f64(rules.item_spawn_interval)
+	overdue := -item_pool.spawn_cooldown
+	due := 1 + math.floor(overdue / interval)
+	item_pool.spawn_cooldown = interval - math.mod(overdue, interval)
+
+	for due > 0 {
+		spawned := item_pool_try_spawn(
+			items_config,
 			rules,
 			item_catalog,
 			item_pool,
 			nil,
-			ItemSpawnPolicy.Normal,
+			.Normal,
 			screen_x,
 		)
+		if !spawned do break
+		due -= 1
 	}
 }
 
@@ -491,6 +499,7 @@ item_pool_try_spawn :: proc(
 // Catch outcomes borrow the human player or an element of ai_players
 // (because we need to know who/what to animate later)
 item_pool_update :: proc(
+	items_config: map[ItemKind]ItemConfig,
 	rules: GameRules,
 	player: ^Player,
 	item_catalog: ItemCatalog,
@@ -499,15 +508,25 @@ item_pool_update :: proc(
 	dt: f32,
 	ai_players: []Player = nil,
 ) -> []ItemOutcome {
+	first_spawn_index := len(item_pool.items)
+	first_spawn_time := item_pool.spawn_cooldown
+	item_pool_spawn_due(items_config, rules, item_catalog, item_pool, screen.x, dt)
+
 	item_outcomes := make([dynamic]ItemOutcome, 0, len(item_pool.items), context.temp_allocator)
 
-	i := 0
+	i, original_index := 0, 0
 	for i < len(item_pool.items) {
 		item := &item_pool.items[i]
 		def := item_catalog.by_kind[item.kind]
 
 		start := k2.Vec2{item.x, item.y}
-		item_update(rules, player^, item, def, dt, screen.y)
+		step_dt := dt
+		if original_index >= first_spawn_index {
+			spawn_number := original_index - first_spawn_index
+			spawn_time := first_spawn_time + f64(spawn_number) * f64(rules.item_spawn_interval)
+			step_dt = f32(clamp(f64(dt) - spawn_time, 0, f64(dt)))
+		}
+		item_update(rules, player^, item, def, step_dt, screen.y)
 		item.x = clamp(item.x, 0, max(0, screen.x - item.width))
 
 		hidden_until_ratio, has_hidden_rule := rules.item_hidden_until_screen_ratio.?
@@ -537,10 +556,14 @@ item_pool_update :: proc(
 
 		if is_terminal {
 			outcome.catcher = catcher
+			// The tail item moves into this slot and keeps its original spawn time
+			original_index = len(item_pool.items) - 1
 			_ = item_pool_remove_at(item_pool, i)
 			append(&item_outcomes, outcome)
-			// we removed the element and need to iterate with the same index
-		} else do i += 1
+		} else {
+			i += 1
+			original_index = i
+		}
 	}
 
 	return item_outcomes[:]
@@ -571,7 +594,7 @@ has_collision :: proc(player: Player, start: k2.Vec2, item: Item, margin: f32) -
 item_pool_reset_active :: proc(rules: GameRules, item_pool: ^ItemPool) {
 	clear(&item_pool.items)
 	item_pool.normal_active = 0
-	item_pool.spawn_cooldown = rules.item_spawn_interval
+	item_pool.spawn_cooldown = f64(rules.item_spawn_interval)
 }
 
 item_pool_remove_at :: proc(pool: ^ItemPool, index: int) -> Item {
