@@ -1,5 +1,6 @@
 {
   "difficulty": "easy",
+  "seed": 42,
   "modifier_picks": [
     "prestige",
     "add-pet-project"

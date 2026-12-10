@@ -17,6 +17,7 @@ when ODIN_DEBUG {
 
 		expected := game.Snapshot {
 			difficulty      = .Easy,
+			seed            = 42,
 			modifier_picks  = []game.ModifierKind{.Prestige, .AddPetProject},
 			score           = 0,
 			lives           = 5,
@@ -40,18 +41,22 @@ when ODIN_DEBUG {
 			elapsed_seconds = 12.3,
 		}
 
-		data, encode_err := game.snapshot_encode(expected)
-		assert(encode_err == nil, "Snapshot encoding failed")
-		defer delete(data)
+		seeds := [?]Maybe(u32){nil, u32(0), max(u32)}
+		for seed in seeds {
+			expected.seed = seed
+			data, encode_err := game.snapshot_encode(expected)
+			assert(encode_err == nil, "Snapshot encoding failed")
+			defer delete(data)
 
-		actual, decode_err := game.snapshot_decode(data)
-		assert(decode_err == nil, "Snapshot decoding failed")
-		defer delete(actual.modifier_picks)
+			actual, decode_err := game.snapshot_decode(data)
+			assert(decode_err == nil, "Snapshot decoding failed")
+			defer delete(actual.modifier_picks)
 
-		testing.expect(
-			t,
-			reflect.equal(actual, expected, including_indirect_array_recursion = true),
-			"Snapshot changed after JSON round trip",
-		)
+			testing.expect(
+				t,
+				reflect.equal(actual, expected, including_indirect_array_recursion = true),
+				"Snapshot changed after JSON round trip",
+			)
+		}
 	}
 }

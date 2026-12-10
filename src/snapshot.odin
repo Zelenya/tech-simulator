@@ -9,6 +9,8 @@ when ODIN_DEBUG {
 
 	Snapshot :: struct {
 		difficulty:      Difficulty,
+		// Each launch starts its weighted item draws at this seed
+		seed:            Maybe(u32),
 		// Note: pick count is the zero-based wave index
 		modifier_picks:  []ModifierKind,
 		score:           u32,
@@ -18,6 +20,7 @@ when ODIN_DEBUG {
 
 	SnapshotRaw :: struct {
 		difficulty:      string,
+		seed:            Maybe(u32) `json:"seed,omitempty"`,
 		modifier_picks:  []string,
 		score:           u32,
 		lives:           i8,
@@ -54,6 +57,14 @@ when ODIN_DEBUG {
 		difficulty, difficulty_valid := difficulty_from_string(difficulty_name).?
 		if !difficulty_valid do return {}, fmt.tprintf("Unexpected difficulty: '%v'", difficulty_name)
 		snapshot.difficulty = difficulty
+
+		if value, present := fields["seed"]; present {
+			seed, ok := value.(json.Integer)
+			if !ok || seed < 0 || seed > i64(max(u32)) {
+				return {}, "Snapshot seed must be an integer between 0 and 4294967295"
+			}
+			snapshot.seed = u32(seed)
+		}
 
 		score, score_ok := fields["score"].(json.Integer)
 		if !score_ok do return {}, "The score integer is required"
@@ -102,6 +113,7 @@ when ODIN_DEBUG {
 
 		raw := SnapshotRaw {
 			difficulty      = difficulty_to_string(snapshot.difficulty),
+			seed            = snapshot.seed,
 			modifier_picks  = modifiers,
 			score           = snapshot.score,
 			lives           = snapshot.lives,

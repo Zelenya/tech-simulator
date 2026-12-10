@@ -149,7 +149,10 @@ item_catalog_refill :: proc(item_catalog: ^ItemCatalog) {
 	item_catalog.good_weight = 0
 	item_catalog.bad_weight = 0
 
-	for kind, def in item_catalog.by_kind {
+	// A seeded roll must cover the same weight intervals after every rebuild.
+	for kind in ItemKind {
+		def, present := item_catalog.by_kind[kind]
+		if !present do continue
 		switch effect in def.effect {
 		case NeutralItemCaught:
 		case GoodItemCaught:
@@ -196,15 +199,12 @@ Item :: struct {
 }
 
 item_init :: proc(
-	item_configs: map[ItemKind]ItemConfig,
-	item_catalog: ItemCatalog,
+	config: ItemConfig,
 	rules: GameRules,
-	item_kind: Maybe(ItemKind),
+	kind: ItemKind,
 	spawn_policy: ItemSpawnPolicy,
 	screen_x: f32,
 ) -> Item {
-	kind := item_kind.? or_else pick_weighted_item_kind(item_catalog)
-	config := item_configs[kind]
 	_, starts_hidden := rules.item_hidden_until_screen_ratio.?
 
 	return Item {
@@ -221,22 +221,26 @@ item_init :: proc(
 	}
 }
 
-pick_weighted_item_kind :: proc(items: ItemCatalog) -> ItemKind {
+pick_weighted_item_kind :: proc(items: ItemCatalog, gen: rand.Generator) -> ItemKind {
 	weighted := items.good[:]
 	total_weight := items.good_weight
-	if rand.float32() >= items.good_to_bad_ratio {
+	if rand.float32(gen) >= items.good_to_bad_ratio {
 		weighted = items.bad[:]
 		total_weight = items.bad_weight
 	}
 
-	return pick_weighted_item_kind_from(weighted, total_weight)
+	return pick_weighted_item_kind_from(weighted, total_weight, gen)
 }
 
-pick_weighted_item_kind_from :: proc(items: []WeightedItem, total_weight: f32) -> ItemKind {
+pick_weighted_item_kind_from :: proc(
+	items: []WeightedItem,
+	total_weight: f32,
+	gen: rand.Generator,
+) -> ItemKind {
 	assert(len(items) > 0)
 	assert(total_weight > 0)
 
-	r := rand.float32() * total_weight
+	r := rand.float32(gen) * total_weight
 	for d in items {
 		r -= d.weight
 		if r <= 0 do return d.kind
@@ -405,6 +409,8 @@ ItemPool :: struct {
 	items:          [dynamic]Item,
 	normal_active:  u8,
 	spawn_cooldown: f32,
+	seed:           u32,
+	kind_random:    rand.Default_Random_State,
 }
 
 // TODO: Should probably just create outside of screen anyways, and then change this on spawn.
@@ -413,11 +419,15 @@ item_pool_init :: proc(
 	allocator: runtime.Allocator,
 	hard_cap: u8,
 	spawn_cooldown: f32,
+	seed: Maybe(u32) = nil,
 ) -> ItemPool {
+	kind_seed := seed.? or_else rand.uint32()
 	return ItemPool {
 		items = make([dynamic]Item, 0, hard_cap, allocator),
 		normal_active = 0,
 		spawn_cooldown = spawn_cooldown,
+		seed = kind_seed,
+		kind_random = rand.create(u64(kind_seed)),
 	}
 }
 
@@ -466,7 +476,9 @@ item_pool_try_spawn :: proc(
 		return false
 	}
 
-	item := item_init(items_config, item_catalog, rules, item_kind, policy, screen_x)
+	gen := rand.default_random_generator(&item_pool.kind_random)
+	kind := item_kind.? or_else pick_weighted_item_kind(item_catalog, gen)
+	item := item_init(items_config[kind], rules, kind, policy, screen_x)
 	append(&item_pool.items, item)
 
 	if policy == .Normal {

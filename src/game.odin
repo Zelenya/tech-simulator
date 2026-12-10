@@ -108,6 +108,7 @@ game_init :: proc(
 	allocator: runtime.Allocator,
 	config: GameConfig,
 	difficulty: Difficulty,
+	seed: Maybe(u32) = nil,
 ) -> Session {
 	session := game_starting_state(config, difficulty)
 	session.item_catalog = item_catalog_init(allocator, config.items, config.item_pool)
@@ -115,6 +116,7 @@ game_init :: proc(
 		allocator,
 		config.item_pool.hard_cap,
 		session.rules.item_spawn_interval,
+		seed,
 	)
 	session.modifiers = modifier_system_init(allocator)
 	// TODO: Max is number of waves
@@ -139,7 +141,7 @@ when ODIN_DEBUG {
 			return {}, fmt.tprintf("Snapshot requires %v waves, but config has %v", len(snapshot.modifier_picks) + 1, len(config.waves))
 		}
 
-		session = game_init(allocator, config, snapshot.difficulty)
+		session = game_init(allocator, config, snapshot.difficulty, snapshot.seed)
 		append(&session.modifier_picks, ..snapshot.modifier_picks)
 		session.score = snapshot.score
 		session.lives = snapshot.lives
@@ -157,6 +159,7 @@ when ODIN_DEBUG {
 	game_snapshot_from_session :: proc(session: Session) -> Snapshot {
 		return Snapshot {
 			difficulty = session.difficulty,
+			seed = session.item_pool.seed,
 			modifier_picks = session.modifier_picks[:],
 			score = session.score,
 			lives = session.lives,
