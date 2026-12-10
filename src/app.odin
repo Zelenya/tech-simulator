@@ -199,6 +199,7 @@ app_frame :: proc(
 					fmt.eprintln(err)
 				} else {
 					scene.saved = true
+					scene.selected = FIRST_MENU_ROW
 					fmt.println("Saved snapshot to history")
 				}
 			}

@@ -154,46 +154,96 @@ menu_pause :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
 	return .Continue if k2.key_went_down(.Escape) else action
 }
 
+@(private = "file")
+MAIL_LABEL_SIZE :: 26
+
+@(private = "file")
+MAIL_SPACING :: 12
+
 menu_gameover :: proc(
 	fonts: FontsConfig,
 	selection: ^MenuRowIndex,
 	score: u32,
 	run_saved: bool,
 ) -> MenuAction {
-	PAPER_SIZE :: k2.Vec2{840, 340}
-	OUTER_MARGIN :: 24
+	DIALOG :: DialogLayout {
+		size           = {736, 432},
+		side_padding   = 16,
+		title_gap      = MAIL_SPACING,
+		bottom_padding = 16,
+	}
+	HEADER_ROW_HEIGHT :: MAIL_LABEL_SIZE + WINDOW_PADDING
+	CAPTION_WIDTH :: 118
+	APPLY_BUTTON_SIZE :: k2.Vec2{180, 50}
 
 	APPLY_AGAIN :: MenuButton{"apply again", .NewRun}
 	when ODIN_DEBUG {
+		HISTORY_ROW :: MenuRowIndex(1)
+		HISTORY_BUTTON_WIDTH :: 232
 		buttons := [?]MenuButton{APPLY_AGAIN, {"save to history", .SaveRun}}
-		if run_saved do buttons[1] = {"saved", .NoAction}
+		if run_saved do buttons[HISTORY_ROW] = {"saved", .NoAction}
 	} else {
 		buttons := [?]MenuButton{APPLY_AGAIN}
 	}
 
 	screen := game_screen_size()
 	if screen.x <= 0 || screen.y <= 0 do return .NoAction
+	layout := DIALOG
+	layout.size.x = min(layout.size.x, screen.x - 2 * DIALOG.side_padding)
+	title, content := window_draw_dialog_frame(layout)
+	font := fonts.by_kind[.H1].font
+	menu_draw_mail_title(title, font)
 
-	paper_size := PAPER_SIZE
-	paper_size.x = clamp(screen.x - 2 * OUTER_MARGIN, MENU_BUTTON_SIZE.x, PAPER_SIZE.x)
-	position, rows := menu_button_layout(paper_size, len(buttons))
-	menu_draw_rejection_letter(k2.rect_from_pos_size(position, paper_size), fonts, score)
-	action := menu_button_rows(fonts.by_kind[.H1].font, selection, buttons, rows)
+	headers := [?]struct {
+		label, value: string,
+	}{{"From", "Hiring team"}, {"Subject", fmt.tprint("Final score:", format_score(score))}}
+	for field in headers {
+		row := k2.rect_cut_top(&content, HEADER_ROW_HEIGHT, 0)
+		row = k2.rect_shrink(row, MAIL_SPACING, 0)
+		caption := k2.rect_cut_left(&row, CAPTION_WIDTH, 0)
+		window_draw_label(field.label, caption, font, LETTER_INK, .Left, MAIL_LABEL_SIZE)
+		window_draw_label(field.value, row, font, LETTER_INK, .Left, MAIL_LABEL_SIZE)
+	}
+
+	footer := k2.rect_cut_bottom(&content, APPLY_BUTTON_SIZE.y, 0)
+	rows: [len(buttons)]k2.Rect
+	rows[FIRST_MENU_ROW] = k2.rect_cut_right(&footer, min(APPLY_BUTTON_SIZE.x, footer.w / 2), 0)
+	when ODIN_DEBUG {
+		history_width := min(HISTORY_BUTTON_WIDTH, footer.w - WINDOW_PADDING)
+		rows[HISTORY_ROW] = k2.rect_cut_left(&footer, history_width, 0)
+		if k2.key_went_down(.Left) && !run_saved do selection^ = HISTORY_ROW
+		if k2.key_went_down(.Right) do selection^ = FIRST_MENU_ROW
+	}
+
+	k2.rect_cut_top(&content, MAIL_SPACING / 2, 0)
+	k2.rect_cut_bottom(&content, MAIL_SPACING, 0)
+	menu_draw_rejection_letter(content, fonts.by_kind[.P])
+	action := menu_button_rows(font, selection, buttons, rows, MAIL_LABEL_SIZE)
 	return .NewRun if k2.key_went_down(.R) else action
 }
 
 @(private = "file")
-menu_draw_rejection_letter :: proc(paper: k2.Rect, fonts: FontsConfig, score: u32) {
-	STATIONERY :: k2.Color{255, 250, 237, 255}
-	LETTERHEAD :: k2.Color{126, 55, 66, 255}
-	SHADOW_OFFSET :: 6
-	SHADOW_ALPHA :: 52
-	PAPER_PADDING :: k2.Vec2{40, 32}
-	MASTHEAD_SIZE :: 20
-	MASTHEAD_HEIGHT :: 24
-	RULE_THICKNESS, GAP_ABOVE_RULE :: 3, 8
-	BODY_GAP :: 24
+menu_draw_mail_title :: proc(title: k2.Rect, font: k2.Font) {
+	ENVELOPE_SIZE :: k2.Vec2{24, 14}
+	STROKE :: 2
 
+	row := title
+	envelope := k2.rect_cut_left(&row, ENVELOPE_SIZE.x, STROKE)
+	envelope.y += (row.h - ENVELOPE_SIZE.y) / 2
+	envelope.h = ENVELOPE_SIZE.y
+	paper := k2.rect_shrink(envelope, STROKE, STROKE)
+	k2.draw_rect(envelope, LETTER_INK)
+	k2.draw_rect(paper, PAPER_WHITE)
+	fold := k2.rect_center(paper)
+	k2.draw_line(k2.rect_top_left(paper), fold, STROKE, LETTER_INK)
+	k2.draw_line(fold, k2.rect_top_right(paper), STROKE, LETTER_INK)
+
+	k2.rect_cut_left(&row, MAIL_SPACING, 0)
+	window_draw_label("Desk Mail", row, font, PAPER_WHITE, .Left, MAIL_LABEL_SIZE)
+}
+
+@(private = "file")
+menu_draw_rejection_letter :: proc(pane: k2.Rect, font: FontConfig) {
 	BODY ::
 		"Thank you for your interest in joining our team.\n" +
 		"We've decided to move forward with another candidate.\n\n" +
@@ -201,27 +251,11 @@ menu_draw_rejection_letter :: proc(paper: k2.Rect, fonts: FontsConfig, score: u3
 		"Best regards,\n" +
 		"The Hiring Team"
 
-	shadow := paper
-	shadow.x += SHADOW_OFFSET
-	shadow.y += SHADOW_OFFSET
-	k2.draw_rect(shadow, k2.color_alpha(LETTER_INK, SHADOW_ALPHA))
-	k2.draw_rect(paper, STATIONERY)
-	content := k2.rect_shrink(paper, PAPER_PADDING.x, PAPER_PADDING.y)
-
-	heading := fonts.by_kind[.H1]
-	font := fonts.by_kind[.P]
-	masthead := k2.rect_cut_top(&content, MASTHEAD_HEIGHT, 0)
-	k2.draw_text("JOB HUNT SIMULATOR", k2.rect_top_left(masthead), MASTHEAD_SIZE, LETTERHEAD, heading.font)
-	score_label := fmt.tprint("Final score:", format_score(score))
-	score_width := k2.measure_text(score_label, MASTHEAD_SIZE, font.font).x
-	score_position := k2.rect_top_right(masthead) - k2.Vec2{score_width, 0}
-	k2.draw_text(score_label, score_position, MASTHEAD_SIZE, LETTER_INK, font.font)
-	k2.draw_rect(k2.rect_cut_top(&content, RULE_THICKNESS, GAP_ABOVE_RULE), LETTERHEAD)
-
-	k2.rect_cut_top(&content, BODY_GAP, 0)
+	window_draw_bevel(pane, RECESSED_BEVEL)
+	text := k2.rect_shrink(pane, 22, 16)
 	bounds := k2.measure_text(BODY, font.size, font.font)
-	size := font.size * min(1, content.w / bounds.x, content.h / bounds.y)
-	k2.draw_text(BODY, k2.rect_top_left(content), size, LETTER_INK, font.font)
+	size := font.size * min(1, text.w / bounds.x, text.h / bounds.y)
+	k2.draw_text(BODY, k2.rect_top_left(text), size, LETTER_INK, font.font)
 }
 
 @(private = "file")
@@ -375,6 +409,7 @@ menu_button_rows :: proc(
 	selection: ^MenuRowIndex,
 	buttons: [$N]MenuButton,
 	rows: [N]k2.Rect,
+	text_size: f32 = WINDOW_LABEL_SIZE,
 ) -> MenuAction {
 	mouse := game_mouse_position()
 	hovered: Maybe(MenuRowIndex)
@@ -405,6 +440,7 @@ menu_button_rows :: proc(
 			font,
 			MenuRowIndex(i) == selection^,
 			button.action != .NoAction,
+			text_size,
 		)
 	}
 

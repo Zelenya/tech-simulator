@@ -5,6 +5,7 @@ import "core:math"
 
 WINDOW_GAP :: 4
 WINDOW_PADDING :: 8
+WINDOW_LABEL_SIZE :: 34
 
 @(private = "file")
 BEVEL_EDGE :: 2
@@ -52,6 +53,12 @@ DialogLayout :: struct {
 
 // Draw the centered dialog and return the content area below its title
 window_draw_dialog :: proc(heading: string, layout: DialogLayout, font: k2.Font) -> k2.Rect {
+	title, content := window_draw_dialog_frame(layout)
+	window_draw_label(heading, title, font, PAPER_WHITE, .Left)
+	return content
+}
+
+window_draw_dialog_frame :: proc(layout: DialogLayout) -> (title_box, content: k2.Rect) {
 	TITLE_HEIGHT :: 36
 	TITLE_PADDING_X :: 10
 	SHADOW_OFFSET :: k2.Vec2{5, 5}
@@ -63,14 +70,12 @@ window_draw_dialog :: proc(heading: string, layout: DialogLayout, font: k2.Font)
 	k2.draw_rect_vec(k2.rect_top_left(panel) + SHADOW_OFFSET, layout.size, shadow)
 
 	title := window_draw_frame(panel, TITLE_HEIGHT)
-	window_draw_label(heading, k2.rect_shrink(title, TITLE_PADDING_X, 0), font, PAPER_WHITE, .Left)
-	top := title.y + title.h + layout.title_gap
-	return {
-		x = panel.x + layout.side_padding,
-		y = top,
-		w = panel.w - 2 * layout.side_padding,
-		h = panel.y + panel.h - layout.bottom_padding - top,
-	}
+	title_box = k2.rect_shrink(title, TITLE_PADDING_X, 0)
+
+	content = k2.rect_shrink(panel, layout.side_padding, 0)
+	k2.rect_cut_top(&content, WINDOW_GAP + TITLE_HEIGHT, layout.title_gap)
+	k2.rect_cut_bottom(&content, layout.bottom_padding, 0)
+	return
 }
 
 window_footer_button_rect :: proc(content: ^k2.Rect) -> k2.Rect {
@@ -85,6 +90,7 @@ window_draw_button :: proc(
 	font: k2.Font,
 	selected: bool,
 	enabled := true,
+	text_size: f32 = WINDOW_LABEL_SIZE,
 ) {
 	colors := RAISED_BEVEL
 	highlighted := selected && enabled
@@ -92,7 +98,7 @@ window_draw_button :: proc(
 	window_draw_bevel(box, colors)
 	ink := PAPER_WHITE if highlighted else RAISED_BEVEL.bottom_right
 	if !enabled do ink = RECESSED_BEVEL.top_left
-	window_draw_label(label, box, font, ink, .Center)
+	window_draw_label(label, box, font, ink, .Center, text_size)
 }
 
 TextAlignment :: enum {
@@ -107,10 +113,10 @@ window_draw_label :: proc(
 	font: k2.Font,
 	ink: k2.Color,
 	align: TextAlignment,
+	text_size: f32 = WINDOW_LABEL_SIZE,
 ) {
-	TEXT_SIZE :: 34
 	BASELINE_ADJUSTMENT :: 3
-	bounds := k2.measure_text(text, TEXT_SIZE, font)
+	bounds := k2.measure_text(text, text_size, font)
 	text_x := box.x
 	switch align {
 	case .Left:
@@ -121,7 +127,7 @@ window_draw_label :: proc(
 	}
 	// Bottom of the text should sit below the center of its line box
 	text_y := box.y + math.round((box.h - bounds.y) / 2) - BASELINE_ADJUSTMENT
-	k2.draw_text(text, {math.round(text_x), text_y}, TEXT_SIZE, ink, font)
+	k2.draw_text(text, {math.round(text_x), text_y}, text_size, ink, font)
 }
 
 SliderRow :: struct {
