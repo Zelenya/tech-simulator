@@ -71,8 +71,7 @@ effects_on_item_outcome :: proc(
 		floating_text_spawn(
 			&effects.floating_texts,
 			{player.x + player.width / 2, player.y - 10},
-			outcome.base_points,
-			summary.score_multiplier,
+			u32(summary.score_delta),
 		)
 	case .CaughtBad:
 		k2.play_sound(config.sounds.by_kind[.CatchBad])
@@ -118,9 +117,6 @@ effects_clear :: proc(effects: ^Effects) {
 
 effects_draw_foreground :: proc(config: GameConfig, rules: GameRules, effects: Effects) {
 	flash_draw(effects)
-	for text in effects.floating_texts {
-		if text.active do floating_text_draw(config.effects, text, config.fonts.by_kind[.P].font)
-	}
 
 	for item_flash in effects.item_flashes {
 		item_flash_draw(config.effects, config.items[item_flash.item.kind], rules, item_flash)
@@ -129,15 +125,18 @@ effects_draw_foreground :: proc(config: GameConfig, rules: GameRules, effects: E
 	for particle in effects.particle_pool {
 		particle_draw(particle)
 	}
+
+	for text in effects.floating_texts {
+		if text.active do floating_text_draw(config.effects, text, config.fonts.by_kind[.P].font)
+	}
 }
 
 // TODO: Might need to do floating hearts too
 FloatingText :: struct {
-	x, y:       f32,
-	points:     u32,
-	multiplier: f32,
-	elapsed:    f32,
-	active:     bool,
+	x, y:    f32,
+	points:  u32,
+	elapsed: f32,
+	active:  bool,
 }
 
 // TODO: Currently, if we get more than 16 notifications, we won't show anything (ok for now)
@@ -149,25 +148,18 @@ floating_text_pool_update :: proc(
 	for &text in floating_text_pool {
 		if text.active {
 			text.elapsed += dt
-			text.y -= config.floating_text_speed * dt
-			if text.elapsed > config.floating_text_lifetime do text.active = false
+			if text.elapsed >= config.floating_text_lifetime do text.active = false
 		}
 	}
 }
 
 // TODO: Currently, if we get more than 16 notifications, we won't show anything (ok for now)
-floating_text_spawn :: proc(
-	floating_text_pool: ^[16]FloatingText,
-	pos: k2.Vec2,
-	points: u32,
-	multiplier: f32,
-) {
+floating_text_spawn :: proc(floating_text_pool: ^[16]FloatingText, pos: k2.Vec2, points: u32) {
 	for &spot in floating_text_pool {
 		if !spot.active {
 			spot.x = pos.x
 			spot.y = pos.y
 			spot.points = points
-			spot.multiplier = multiplier
 			spot.elapsed = 0
 			spot.active = true
 			return
@@ -175,22 +167,24 @@ floating_text_spawn :: proc(
 	}
 }
 
-// TODO: Pass the score as int or something and use it to manipulate the size (and color)
-floating_text_draw :: proc(config: EffectsConfig, floating_text: FloatingText, font: k2.Font) {
-	text: string
-	if floating_text.multiplier == 1 {
-		text = fmt.tprintf("+%d", floating_text.points)
-	} else {
-		text = fmt.tprintf("+%d x%.1f", floating_text.points, floating_text.multiplier)
+floating_text_draw :: proc(config: EffectsConfig, popup: FloatingText, font: k2.Font) {
+	fade_duration := min(config.floating_text_lifetime, 0.4)
+	remaining := config.floating_text_lifetime - popup.elapsed
+	alpha := clamp(remaining / fade_duration, 0, 1)
+	rise := (1 - alpha) * fade_duration * config.floating_text_speed
+
+	text := fmt.tprintf("+%s", format_score(popup.points))
+	size := config.floating_text_size
+	bounds := k2.measure_text(text, size, font)
+	position := k2.Vec2{math.round(popup.x - bounds.x / 2), math.round(popup.y - bounds.y - rise)}
+
+	// Fade the overlapping outline strokes faster
+	outline := color_scale_alpha(INDIGO, alpha * alpha * alpha)
+	offsets := [?]k2.Vec2{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}}
+	for offset in offsets {
+		k2.draw_text(text, position + offset, size, outline, font)
 	}
-
-	text_width := k2.measure_text(text, config.floating_text_size, font).x
-	text_x := floating_text.x - (text_width / 2)
-
-	alpha := 1.0 - floating_text.elapsed / config.floating_text_lifetime
-	faded_green := color_scale_alpha(k2.GREEN, alpha)
-
-	k2.draw_text(text, {text_x, floating_text.y}, config.floating_text_size, faded_green, font)
+	k2.draw_text(text, position, size, color_scale_alpha(PAPER_WHITE, alpha), font)
 }
 
 flash_update :: proc(effects: ^Effects, dt: f32) {
