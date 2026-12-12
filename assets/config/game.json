@@ -402,6 +402,10 @@
       "sound": "catch-dull"
     },
     {
+      "kind": "combo-tier-up",
+      "sound": "combo-tier-up"
+    },
+    {
       "kind": "game-over",
       "sound": "game-over"
     },

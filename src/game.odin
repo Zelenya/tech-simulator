@@ -76,23 +76,22 @@ get_multiplier :: proc(rules: GameRules, combo: u32, item_kind: ItemKind) -> f32
 }
 
 Session :: struct {
-	player:           Player,
-	ai_players:       [AI_PLAYER_COUNT]Player,
-	item_catalog:     ItemCatalog,
-	item_pool:        ItemPool,
-	rules:            GameRules,
-	modifiers:        ModifierSystem,
-	difficulty:       Difficulty,
-	modifier_picks:   [dynamic]ModifierKind,
-	effects:          Effects,
-	combo:            u32,
-	combo_changed_at: f32,
-	score:            u32,
+	player:         Player,
+	ai_players:     [AI_PLAYER_COUNT]Player,
+	item_catalog:   ItemCatalog,
+	item_pool:      ItemPool,
+	rules:          GameRules,
+	modifiers:      ModifierSystem,
+	difficulty:     Difficulty,
+	modifier_picks: [dynamic]ModifierKind,
+	effects:        Effects,
+	combo:          u32,
+	score:          u32,
 	// just in case we go below 0
-	lives:            i8,
-	wave_timer:       f32,
-	elapsed_time:     f32,
-	tutorial_timer:   f32,
+	lives:          i8,
+	wave_timer:     f32,
+	elapsed_time:   f32,
+	tutorial_timer: f32,
 }
 
 game_starting_state :: proc(config: GameConfig, difficulty: Difficulty) -> Session {
@@ -238,10 +237,10 @@ game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2
 		result := game_resolve_item_outcome(session.rules, session.combo, outcome)
 
 		session.score += u32(result.score_delta)
-		if result.combo_after != session.combo {
-			session.combo = result.combo_after
-			session.combo_changed_at = session.elapsed_time
+		if get_combo_multiplier(result.combo_after) > get_combo_multiplier(session.combo) {
+			effects_on_combo_tier_up(&session.effects, config.sounds, session.elapsed_time)
 		}
+		session.combo = result.combo_after
 		session.lives += result.lives_delta
 
 		catcher := outcome.catcher
@@ -381,13 +380,8 @@ game_draw :: proc(config: GameConfig, session: Session) {
 
 	// all the main elements
 	game_background_draw(config, session.tutorial_timer)
-	combo_bar_draw(
-		screen.x,
-		margin,
-		hud_font,
-		session.combo,
-		session.elapsed_time - session.combo_changed_at,
-	)
+	ripple_left := max(0, session.effects.combo_ripple_until - session.elapsed_time)
+	combo_bar_draw(screen.x, margin, hud_font, session.combo, ripple_left)
 	effects_draw_floor(session.effects)
 	if session.rules.final_mode {
 		for ai_player in session.ai_players do player_draw(ai_player, config.player)

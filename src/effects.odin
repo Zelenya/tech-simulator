@@ -7,16 +7,17 @@ import "core:math"
 import "core:math/rand"
 
 Effects :: struct {
-	shake_is_active: bool,
-	shake_elapsed:   f32,
-	camera_offset:   k2.Vec2,
-	dust_timer:      f32,
-	flash_color:     Maybe(k2.Color),
-	flash_timer:     f32,
-	item_flashes:    [dynamic]ItemFlash,
-	floating_texts:  [16]FloatingText,
-	particle_pool:   [dynamic]Particle,
-	floor_debris:    FloorDebris,
+	shake_is_active:    bool,
+	shake_elapsed:      f32,
+	camera_offset:      k2.Vec2,
+	dust_timer:         f32,
+	flash_color:        Maybe(k2.Color),
+	flash_timer:        f32,
+	combo_ripple_until: f32,
+	item_flashes:       [dynamic]ItemFlash,
+	floating_texts:     [16]FloatingText,
+	particle_pool:      [dynamic]Particle,
+	floor_debris:       FloorDebris,
 }
 
 ItemFlash :: struct {
@@ -52,6 +53,11 @@ effects_set_hit :: proc(config: EffectsConfig, effects: ^Effects, v2: bool) {
 	effects.shake_is_active = true
 	effects.flash_color = k2.YELLOW if v2 else k2.RED
 	effects.flash_timer = config.full_flash_duration
+}
+
+effects_on_combo_tier_up :: proc(effects: ^Effects, sounds: SoundsConfig, now: f32) {
+	effects.combo_ripple_until = now + COMBO_FULL_HOLD
+	k2.play_sound(sounds.by_kind[.ComboTierUp])
 }
 
 effects_on_item_outcome :: proc(
@@ -109,9 +115,10 @@ effects_clear :: proc(effects: ^Effects) {
 	effects.floor_debris.time = 0
 
 	effects^ = Effects {
-		item_flashes  = effects.item_flashes,
-		particle_pool = effects.particle_pool,
-		floor_debris  = effects.floor_debris,
+		combo_ripple_until = effects.combo_ripple_until,
+		item_flashes       = effects.item_flashes,
+		particle_pool      = effects.particle_pool,
+		floor_debris       = effects.floor_debris,
 	}
 }
 

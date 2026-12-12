@@ -249,6 +249,7 @@ SoundKind :: enum {
 	CatchBad,
 	CatchGood,
 	CatchDull,
+	ComboTierUp,
 	GameOver,
 	WaveNext,
 	CardDeal,
@@ -1204,13 +1205,14 @@ background_kind_from_string :: proc(raw: string) -> Maybe(BackgroundKind) {
 
 @(private = "file")
 SOUND_NAMES := [SoundKind]string {
-	.CatchBad  = "catch-bad",
-	.CatchGood = "catch-good",
-	.CatchDull = "catch-dull",
-	.GameOver  = "game-over",
-	.WaveNext  = "wave-next",
-	.CardDeal  = "card-deal",
-	.CardHover = "card-hover",
+	.CatchBad    = "catch-bad",
+	.CatchGood   = "catch-good",
+	.CatchDull   = "catch-dull",
+	.ComboTierUp = "combo-tier-up",
+	.GameOver    = "game-over",
+	.WaveNext    = "wave-next",
+	.CardDeal    = "card-deal",
+	.CardHover   = "card-hover",
 }
 
 sound_kind_from_string :: proc(raw: string) -> Maybe(SoundKind) {
