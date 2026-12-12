@@ -151,128 +151,128 @@
   "modifiers": [
     {
       "kind": "prestige",
-      "title": "Prestige",
-      "description": "Bonus points for big-name company opportunities.",
+      "title": "Prefer Prestige",
+      "description": "Jobs at big-name companies worth 2x points",
       "sprite": "item-good-faang"
     },
     {
       "kind": "tech-stack",
-      "title": "Interesting Tech",
-      "description": "Bonus points for opportunities with a hot tech stack.",
+      "title": "Prefer Interesting Tech",
+      "description": "Jobs with a hot tech stack worth 2x points",
       "sprite": "item-good-stack"
     },
     {
       "kind": "compensation",
-      "title": "Compensation",
-      "description": "Bonus points for higher-paying opportunities.",
+      "title": "Prefer Compensation",
+      "description": "High-paying jobs worth 2x points",
       "sprite": "item-good-money"
     },
     {
       "kind": "remote-work",
-      "title": "Remote",
-      "description": "Bonus points for remote-friendly opportunities.",
+      "title": "Prefer Remote",
+      "description": "Remote jobs worth 2x points",
       "sprite": "item-good-remote"
     },
     {
       "kind": "add-pet-project",
       "title": "Add Pet Project",
-      "description": "Spawn a bonus item every few catches.",
+      "description": "Every 4 good catches, spawn an extra preferred job",
       "sprite": "effects-pet-project"
     },
     {
       "kind": "ask-for-referral",
       "title": "Ask for Referrals",
-      "description": "Boost jobs matching your preference.",
+      "description": "Preferred jobs appear about 2.5x as often",
       "sprite": "effects-referral"
     },
     {
       "kind": "file-unemployment",
       "title": "File Unemployment",
-      "description": "Gain an extra life.",
+      "description": "Gain an extra life",
       "sprite": "effects-unemployment"
     },
     {
       "kind": "give-conference-talk",
       "title": "Give Conference Talk",
-      "description": "Increase catch margin and magnet strength.",
+      "description": "Good jobs about to miss you get one tug toward your paws",
       "sprite": "effects-conference"
     },
     {
       "kind": "hiring-freeze",
       "title": "Hiring Freeze",
-      "description": "Slow incoming jobs.",
+      "description": "Jobs fall 40% slower",
       "sprite": "effects-freeze"
     },
     {
       "kind": "burnout",
       "title": "Burnout",
-      "description": "Items move faster, but points increase.",
+      "description": "Earn 55% more points per catch, but jobs fall 35% faster",
       "sprite": "effects-burnout"
     },
     {
       "kind": "leetcode-grind",
       "title": "LeetCode Grind",
-      "description": "Fewer bad items, but items move erratically.",
+      "description": "Good jobs are 20% more likely, but all jobs zigzag as they fall",
       "sprite": "effects-grind"
     },
     {
       "kind": "lower-quality-bar",
       "title": "Lower Quality Bar",
-      "description": "More good items, but lose a life.",
+      "description": "Good jobs are 25% more likely, but you lose a life",
       "sprite": "effects-lower-quality"
     },
     {
       "kind": "tighten-cv",
       "title": "Tighten CV",
-      "description": "Fewer good items, but score much higher.",
+      "description": "Earn 4x points per catch, but good jobs are 50% less likely",
       "sprite": "effects-tighter-cv"
     },
     {
       "kind": "spray-and-pray",
       "title": "Spray and Pray",
-      "description": "More good items, but score much lower.",
+      "description": "Good jobs are 30% more likely, but you earn 0.5x points per catch",
       "sprite": "effects-pray-spray"
     },
     {
       "kind": "automate-pipeline",
       "title": "Automate Pipeline",
-      "description": "Opportunities fall faster through the top third, then slower.",
+      "description": "Jobs fall fast at first, then slow down",
       "sprite": "effects-automation-pipeline"
     },
     {
       "kind": "blind-application",
       "title": "Blind Application",
-      "description": "Hide parts of the application flow.",
+      "description": "All jobs look the same at first, they uncover partway down",
       "sprite": "effects-blind-application"
     },
     {
       "kind": "give-up",
       "title": "Give Up",
-      "description": "Catches and misses cost no lives. Automatically lose a life every 20 seconds.",
+      "description": "Catches and misses cost no lives, but you lose a life every 20 seconds",
       "sprite": "effects-farmer"
     },
     {
       "kind": "recruiter-spam",
       "title": "Recruiter Spam",
-      "description": "Flood the field with distractions.",
+      "description": "For 30 seconds, get a bunch of neutral useless emails",
       "sprite": "effects-recruiter-spam"
     },
     {
       "kind": "imposter-syndrome",
       "title": "Imposter Syndrome",
-      "description": "Hide the score.",
+      "description": "Hide your total score",
       "sprite": "effects-imposter"
     },
     {
       "kind": "ai-mode",
       "title": "AI Mode",
-      "description": "Three mini versions of you catch the good stuff. And the bad stuff.",
+      "description": "Three agents help you catch good and bad jobs",
       "sprite": "effects-ai-mode"
     },
     {
       "kind": "continue",
       "title": "Not Yet",
-      "description": "Keep playing. We'll ask again.",
+      "description": "Don't go agentic yet, but we'll ask again in 20 seconds",
       "sprite": "effects-continue"
     }
   ],
