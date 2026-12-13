@@ -6,6 +6,9 @@ import "core:fmt"
 import "core:math"
 import "core:math/rand"
 
+@(private = "file")
+FLOATING_TEXT_CAP :: 16
+
 Effects :: struct {
 	shake_is_active:    bool,
 	shake_elapsed:      f32,
@@ -15,7 +18,7 @@ Effects :: struct {
 	flash_timer:        f32,
 	combo_ripple_until: f32,
 	item_flashes:       [dynamic]ItemFlash,
-	floating_texts:     [16]FloatingText,
+	floating_texts:     [FLOATING_TEXT_CAP]FloatingText,
 	particle_pool:      [dynamic]Particle,
 	floor_debris:       FloorDebris,
 }
@@ -28,7 +31,6 @@ ItemFlash :: struct {
 // TODO: Also needs better pools
 // TODO: Pass config for items and use it for flashes
 effects_init :: proc(allocator: runtime.Allocator, config: EffectsConfig) -> Effects {
-	empty: [16]FloatingText
 	// TODO: Pass active from difficulty config + dust (lifetime vs timer)
 	max_particles := 5 * (config.particle_count + config.dust_particle_count) + 20
 
@@ -38,7 +40,6 @@ effects_init :: proc(allocator: runtime.Allocator, config: EffectsConfig) -> Eff
 		dust_timer = 0,
 		flash_color = nil,
 		flash_timer = 0,
-		floating_texts = empty,
 		item_flashes = make([dynamic]ItemFlash, 0, 16, allocator),
 		particle_pool = make([dynamic]Particle, 0, max_particles, allocator),
 		floor_debris = {
@@ -48,10 +49,9 @@ effects_init :: proc(allocator: runtime.Allocator, config: EffectsConfig) -> Eff
 	}
 }
 
-// TODO: Not sure if catching bad should have same effect as missing good (v2 is for this)
-effects_set_hit :: proc(config: EffectsConfig, effects: ^Effects, v2: bool) {
+effects_set_hit :: proc(config: EffectsConfig, effects: ^Effects, flash_color: k2.Color) {
 	effects.shake_is_active = true
-	effects.flash_color = k2.YELLOW if v2 else k2.RED
+	effects.flash_color = flash_color
 	effects.flash_timer = config.full_flash_duration
 }
 
@@ -84,7 +84,7 @@ effects_on_item_outcome :: proc(
 		// TODO: Improve position passing (maybe trigger particles somewhere else)
 		particles_spawn(config.effects, &effects.particle_pool, {outcome.item.x, outcome.item.y})
 		if summary.lives_delta < 0 {
-			effects_set_hit(config.effects, effects, v2 = false)
+			effects_set_hit(config.effects, effects, k2.RED)
 		}
 	case .CaughtNeutral:
 		k2.play_sound(config.sounds.by_kind[.CatchDull])
@@ -92,7 +92,7 @@ effects_on_item_outcome :: proc(
 		if summary.lives_delta < 0 {
 			// TODO: Consider different sound
 			k2.play_sound(config.sounds.by_kind[.CatchBad])
-			effects_set_hit(config.effects, effects, v2 = true)
+			effects_set_hit(config.effects, effects, k2.YELLOW)
 		}
 	case .MissedOther:
 	}
@@ -146,10 +146,9 @@ FloatingText :: struct {
 	active:  bool,
 }
 
-// TODO: Currently, if we get more than 16 notifications, we won't show anything (ok for now)
 floating_text_pool_update :: proc(
 	config: EffectsConfig,
-	floating_text_pool: ^[16]FloatingText,
+	floating_text_pool: ^[FLOATING_TEXT_CAP]FloatingText,
 	dt: f32,
 ) {
 	for &text in floating_text_pool {
@@ -160,8 +159,12 @@ floating_text_pool_update :: proc(
 	}
 }
 
-// TODO: Currently, if we get more than 16 notifications, we won't show anything (ok for now)
-floating_text_spawn :: proc(floating_text_pool: ^[16]FloatingText, pos: k2.Vec2, points: u32) {
+// A full pool skips the newest popup so visible popups finish their animation.
+floating_text_spawn :: proc(
+	floating_text_pool: ^[FLOATING_TEXT_CAP]FloatingText,
+	pos: k2.Vec2,
+	points: u32,
+) {
 	for &spot in floating_text_pool {
 		if !spot.active {
 			spot.x = pos.x

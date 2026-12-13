@@ -315,7 +315,7 @@ game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, scr
 		case ChangeLivesAction:
 			session.modifiers.pending_life_changes -= 1
 			session.lives = i8(clamp(int(session.lives) + int(action.delta), 0, int(max(i8))))
-			effects_set_hit(config.effects, &session.effects, v2 = false)
+			effects_set_hit(config.effects, &session.effects, k2.RED)
 		}
 	}
 }
