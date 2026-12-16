@@ -89,15 +89,14 @@ wave_menu_layout :: proc(menu: ^WaveMenu($Kind), config: CardsConfig) {
 	}
 }
 
-// TODO: Allow picks with 1,2,3
 wave_menu_update :: proc(menu: ^WaveMenu($Kind), sounds: SoundsConfig, dt: f32) -> Maybe(Kind) {
 	HOVER_DURATION :: 0.16
 
-	clicked: Maybe(CardIndex)
+	direct_pick: Maybe(CardIndex)
 	mouse := game_mouse_position()
 	if k2.mouse_button_went_down(.Left) && menu.pick_elapsed == nil {
 		// Check the click before moving the cards (we need to use the position they saw on screen)
-		clicked = wave_card_at_pointer(menu, mouse, in_flight = true)
+		direct_pick = wave_card_at_pointer(menu, mouse, in_flight = true)
 	}
 
 	// Advance the deal
@@ -120,16 +119,28 @@ wave_menu_update :: proc(menu: ^WaveMenu($Kind), sounds: SoundsConfig, dt: f32) 
 		}
 	} else {
 		// Update the selection from mouse or keyboard.
-		// Priority: A click on a card >> arrow keys >> a pointer movement.
+		// Priority: A click on a card >> number keys >> arrow keys >> a pointer movement.
 		// e.g., if the cursor rests on the middle card,
 		//       pressing Right focuses on the right card (until the mouse moves again)
+
+		if direct_pick == nil {
+			for i in 0 ..< len(menu.cards) {
+				number := k2.Keyboard_Key(int(k2.Keyboard_Key.N1) + i)
+				numpad := k2.Keyboard_Key(int(k2.Keyboard_Key.NP_1) + i)
+				if k2.key_went_down(number) || k2.key_went_down(numpad) {
+					direct_pick = CardIndex(i)
+					break
+				}
+			}
+		}
+
 		previous := menu.selected
 		confirm := k2.key_went_down(.Enter)
 		next := k2.key_went_down(.Down) || k2.key_went_down(.Right)
 		prev := k2.key_went_down(.Up) || k2.key_went_down(.Left)
 		direction := int(next) - int(prev)
-		if clicked != nil {
-			menu.selected = clicked
+		if direct_pick != nil {
+			menu.selected = direct_pick
 		} else if direction != 0 && last >= 0 {
 			if index, ok := menu.selected.?; ok {
 				menu.selected = clamp(index + CardIndex(direction), 0, last)
@@ -141,7 +152,7 @@ wave_menu_update :: proc(menu: ^WaveMenu($Kind), sounds: SoundsConfig, dt: f32) 
 		}
 
 		// Start a pick or play a sound
-		if menu.selected != nil && (clicked != nil || confirm) {
+		if menu.selected != nil && (direct_pick != nil || confirm) {
 			k2.play_sound(sounds.by_kind[.WaveNext])
 			menu.pick_elapsed = 0
 		} else if menu.selected != nil && menu.selected != previous {
