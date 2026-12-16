@@ -338,22 +338,24 @@ item_outcome :: proc(
 	return nil
 }
 
-item_draw :: proc(item_config: ItemConfig, rules: GameRules, item: Item, flashing: bool) {
+item_draw :: proc(
+	items_config: map[ItemKind]ItemConfig,
+	rules: GameRules,
+	item: Item,
+	flashing: bool,
+) {
+	// Use a neutral sprite for hidden items
+	item_config := items_config[ItemKind.Neutral if item.hidden else item.kind]
+
 	// Stretch on spawn (TODO: this might need to go into update not to mess with magnets and stuff)
 	scale := min(item.spawn_elapsed / 0.2, 1.0)
-	scale_w := item.width * scale
-	scale_h := item.height * scale
+	scale_w := item_config.width * scale
+	scale_h := item_config.height * scale
 	item_box := k2.Rect {
 		x = item.x + (item.width - scale_w) / 2,
 		y = item.y + (item.height - scale_h) / 2,
 		w = scale_w,
 		h = scale_h,
-	}
-
-	if item.hidden {
-		// TODO: Draw a cloud on the top? or question mark item?
-		k2.draw_rect(item_box, k2.GRAY)
-		return
 	}
 
 	if flashing {

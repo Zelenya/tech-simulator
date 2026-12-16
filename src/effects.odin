@@ -90,8 +90,7 @@ effects_on_item_outcome :: proc(
 		k2.play_sound(config.sounds.by_kind[.CatchDull])
 	case .MissedGood:
 		if summary.lives_delta < 0 {
-			// TODO: Consider different sound
-			k2.play_sound(config.sounds.by_kind[.CatchBad])
+			k2.play_sound(config.sounds.by_kind[.MissGood])
 			effects_set_hit(config.effects, effects, k2.YELLOW)
 		}
 	case .MissedOther:
@@ -126,7 +125,7 @@ effects_draw_foreground :: proc(config: GameConfig, rules: GameRules, effects: E
 	flash_draw(effects)
 
 	for item_flash in effects.item_flashes {
-		item_flash_draw(config.effects, config.items[item_flash.item.kind], rules, item_flash)
+		item_flash_draw(config.effects, config.items, rules, item_flash)
 	}
 
 	for particle in effects.particle_pool {
@@ -235,13 +234,13 @@ item_flash_update :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {
 
 item_flash_draw :: proc(
 	effects_config: EffectsConfig,
-	item_config: ItemConfig,
+	items_config: map[ItemKind]ItemConfig,
 	rules: GameRules,
 	flashing_item: ItemFlash,
 ) {
 	flashing := int(flashing_item.elapsed * effects_config.flashing_speed) % 2 == 0
 	// TOOD: This is a bit weird
-	item_draw(item_config, rules, flashing_item.item, flashing)
+	item_draw(items_config, rules, flashing_item.item, flashing)
 }
 
 shake_update :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {

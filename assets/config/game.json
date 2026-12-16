@@ -402,6 +402,10 @@
       "sound": "catch-dull"
     },
     {
+      "kind": "miss-good",
+      "sound": "miss-good"
+    },
+    {
       "kind": "combo-tier-up",
       "sound": "combo-tier-up"
     },

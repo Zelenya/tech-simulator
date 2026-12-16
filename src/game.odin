@@ -388,7 +388,7 @@ game_draw :: proc(config: GameConfig, session: Session) {
 	}
 	player_draw(session.player, config.player)
 	for &item in session.item_pool.items {
-		item_draw(config.items[item.kind], session.rules, item, false)
+		item_draw(config.items, session.rules, item, false)
 	}
 	effects_draw_foreground(config, session.rules, session.effects)
 
