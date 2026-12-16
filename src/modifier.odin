@@ -50,7 +50,6 @@ ModifierSystem :: struct {
 }
 
 // TODO: Add a way to pre-select/debug the picks
-// TODO: Show the modifiers and score at the end for debuffs
 modifier_system_init :: proc(allocator: runtime.Allocator) -> ModifierSystem {
 	pending_queue: queue.Queue(ModifierAction)
 	queue.init(&pending_queue, capacity = 8, allocator = allocator)
@@ -257,7 +256,6 @@ modifier_activate :: proc(
 	case .FileUnemployment:
 		modifier_queue_live_change(modifiers, effects.file_unemployment_lives_delta)
 	case .LowerQualityBar:
-		// TODO: Should this be gated for people with one life?
 		modifier_queue_live_change(modifiers, effects.lower_quality_bar_lives_delta)
 	}
 }
@@ -274,11 +272,16 @@ modifier_runtime_init :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind
 	}
 }
 
-modifiers_pick :: proc(config: GameConfig, wave: int) -> []ModifierKind {
+modifiers_pick :: proc(config: GameConfig, wave: int, lives: i8) -> []ModifierKind {
 	for_wave := config.waves[wave].modifiers
-	if len(for_wave) < 3 do return for_wave
-	options := make([]ModifierKind, len(for_wave), context.temp_allocator)
-	copy(options, for_wave)
+	options := make([dynamic]ModifierKind, 0, len(for_wave), context.temp_allocator)
+	lives_after_lower_quality_bar := lives + config.modifier_effects.lower_quality_bar_lives_delta
+	for kind in for_wave {
+		// This is a special case: the modifier costs a life, but shouldn't take the last one
+		if kind == .LowerQualityBar && lives_after_lower_quality_bar <= 0 do continue
+		append(&options, kind)
+	}
+	if len(options) < 3 do return options[:]
 	rand.shuffle(options[:])
 	return options[:3]
 }

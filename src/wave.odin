@@ -52,9 +52,9 @@ wave_menu_init :: proc(
 	return menu
 }
 
-wave_modifier_init :: proc(config: GameConfig, wave: int) -> WaveMenu(ModifierKind) {
+wave_modifier_init :: proc(config: GameConfig, wave: int, lives: i8) -> WaveMenu(ModifierKind) {
 	menu: WaveMenu(ModifierKind)
-	for option in modifiers_pick(config, wave) {
+	for option in modifiers_pick(config, wave, lives) {
 		def := config.modifiers.by_kind[option]
 		append(
 			&menu.cards,

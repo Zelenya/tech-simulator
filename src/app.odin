@@ -96,7 +96,7 @@ app_reload_config :: proc(
 		scene = wave_menu_init(config.cards, config.difficulties)
 	case WaveMenu(ModifierKind):
 		game_reload(config, session)
-		scene = wave_modifier_init(config, len(session.modifier_picks))
+		scene = wave_modifier_init(config, len(session.modifier_picks), session.lives)
 	case PlayingScreen:
 		game_reload(config, session)
 	case TitleMenuState, GameOverMenuState, nil:
@@ -125,7 +125,7 @@ app_frame :: proc(
 		switch update {
 		case .Continue:
 		case .ChooseModifier:
-			app.scene = wave_modifier_init(config, len(session.modifier_picks))
+			app.scene = wave_modifier_init(config, len(session.modifier_picks), session.lives)
 		case .Pause:
 			app.overlay = PauseMenuState {
 				selected = FIRST_MENU_ROW,
@@ -178,6 +178,14 @@ app_frame :: proc(
 		}
 
 	case WaveMenu(ModifierKind):
+		if len(scene.cards) == 0 {
+			// Count the wave as completed without applying a modifier.
+			append(&session.modifier_picks, ModifierKind.Continue)
+			game_session_rebuild(config, session)
+			session.wave_timer = 0
+			app.scene = PlayingScreen{}
+			return .KeepRunning
+		}
 		escape := k2.key_went_down(.Escape)
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
 		wave_menu_draw_cards(config, scene)
