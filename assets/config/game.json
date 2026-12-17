@@ -379,7 +379,7 @@
     }
   ],
   "player": {
-    "sprite": "test-player",
+    "sprite": "player",
     "width": 96,
     "height": 126,
     "speed": 1500,

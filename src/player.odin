@@ -12,6 +12,15 @@ Moving :: enum {
 	Right,
 }
 
+// Left to right in the player sprite sheet
+PlayerFrame :: enum {
+	Rest,
+	HalfLean,
+	FullLean,
+	RestlessA,
+	RestlessB,
+}
+
 Player :: struct {
 	x, y:          f32,
 	width, height: f32,
@@ -103,7 +112,8 @@ player_react_to_catch :: proc(config: PlayerConfig, player: ^Player) {
 }
 
 player_draw :: proc(player: Player, config: PlayerConfig) {
-	// scale_x, scale_y := 1.0, 1.0
+	source := k2.get_texture_rect(config.sprite)
+	source.w /= len(PlayerFrame)
 
 	player_box := k2.Rect {
 		x = player.x,
@@ -112,7 +122,6 @@ player_draw :: proc(player: Player, config: PlayerConfig) {
 		h = player.height,
 	}
 
-	// TODO: Proper animation frame
 	if player.squash_timer > 0 {
 		squashed_h := player_box.h * config.squash_scale_y
 		player_box.y += player_box.h - squashed_h
@@ -120,10 +129,7 @@ player_draw :: proc(player: Player, config: PlayerConfig) {
 		player_box.h = squashed_h
 	}
 
-	source := k2.get_texture_rect(config.sprite)
-	// TODO: Until we have better sprites, that'll do
 	if player.facing == .Left do source.w = -source.w
 
-	// k2.draw_rect_outline(player_box, 1, k2.RED) // test hit box
 	k2.draw_texture_fit(config.sprite, source, player_box)
 }
