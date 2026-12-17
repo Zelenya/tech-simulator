@@ -1,12 +1,19 @@
 package game
 
 import k2 "../karl2d"
+import "core:math"
 import "core:math/rand"
 
 AI_PLAYER_COUNT :: 3
 AI_PLAYER_SCALE :: 0.6
 
-PLAYER_IDLE_STEP :: 0.35 // 350ms
+PLAYER_IDLE_STEP :: 0.350 // 350ms
+PLAYER_LEAN_STEP :: 0.150
+PLAYER_STOP_DELAY :: 0.070 // 70 ms
+PLAYER_SPEED_SMOOTHING :: 0.200 // 200 ms
+
+PLAYER_FULL_LEAN_ENTER :: 0.80 // 80%
+PLAYER_FULL_LEAN_EXIT :: 0.60 // 80%
 
 Moving :: enum {
 	Idle,
@@ -23,13 +30,31 @@ PlayerFrame :: enum {
 	RestlessB,
 }
 
+PlayerPose :: enum {
+	Idle,
+	Neutral,
+	HalfLean,
+	FullLean,
+}
+
+PlayerAnimation :: struct {
+	pose:            PlayerPose,
+	elapsed:         f32,
+	// To check if we are actually chilling or just tmp
+	stationary_time: f32,
+	// 0.0 — stationary
+	// 0.5 — half speed
+	// 1.0 — normal keyboard speed
+	smoothed_speed:  f32,
+}
+
 Player :: struct {
 	x, y:          f32,
 	width, height: f32,
 	moving:        Moving,
 	facing:        Moving,
 	squash_timer:  f32,
-	idle_time:     f32,
+	animation:     PlayerAnimation,
 	// TODO
 	// hitbox_offset: k2.Vec2,
 	// hitbox_size:   k2.Vec2,
@@ -53,7 +78,6 @@ player_update :: proc(config: PlayerConfig, player: ^Player, dt: f32) {
 	screen := game_screen_size()
 
 	old_x := player.x
-	player.moving = .Idle
 
 	mouse := game_mouse_position()
 	mouse_delta := k2.get_mouse_delta()
@@ -62,31 +86,85 @@ player_update :: proc(config: PlayerConfig, player: ^Player, dt: f32) {
 	if k2.key_is_held(.Right) do player.x += config.speed * dt
 
 	player.x = clamp(player.x, 0, screen.x - config.width)
+	player_update_motion(player, player.x - old_x, config.speed, dt)
+}
 
-	delta_x := player.x - old_x
-	if delta_x < -0.1 {
-		player.moving = .Left
-		player.facing = .Left
-	} else if delta_x > 0.1 {
-		player.moving = .Right
-		player.facing = .Right
+player_update_motion :: proc(player: ^Player, delta_x, speed, dt: f32) {
+	if dt <= 0 do return
+	player.moving = .Idle
+	if delta_x < -0.1 do player.moving = .Left
+	if delta_x > 0.1 do player.moving = .Right
+
+	turned := player.moving != .Idle && player.moving != player.facing
+	if player.moving != .Idle do player.facing = player.moving
+	player.squash_timer = max(0, player.squash_timer - dt)
+
+	// Measure speed relative to the keyboard movement, while capping large mouse moves
+	travel_speed: f32
+	if player.moving != .Idle && speed > 0 {
+		travel_speed = min(abs(delta_x) / (dt * speed), 2)
 	}
+	player.animation = player_next_animation(player.animation, travel_speed, turned, dt)
 
-	player_update_squash_timer(player, dt)
+	// Spice up idle animation: two small fidgets, then hold the first pose for some irregular pause
+	PLAYER_IDLE_DURATION :: 4 * PLAYER_IDLE_STEP
+	if player.animation.pose == .Idle && player.animation.elapsed >= PLAYER_IDLE_DURATION {
+		player_idle_pause := rand.float32_range(1, 3)
+		player.animation.elapsed -= PLAYER_IDLE_DURATION + player_idle_pause
+	}
+}
 
-	// Idle animation:
-	PLAYER_IDLE_DURATION :: 4 * PLAYER_IDLE_STEP // 4 steps
+player_next_animation :: proc(
+	current: PlayerAnimation,
+	travel_speed: f32,
+	turned: bool,
+	dt: f32,
+) -> PlayerAnimation {
+	next := current
+	next.elapsed += dt
+	next.stationary_time = current.stationary_time + dt if travel_speed == 0 else 0
 
-	if player.moving == .Idle {
-		player.idle_time += dt
-		// Two small fidgets, then hold the first pose for some irregular pause
-		if player.idle_time >= PLAYER_IDLE_DURATION {
-			player_idle_pause := rand.float32_range(1, 3)
-			player.idle_time -= PLAYER_IDLE_DURATION + player_idle_pause
+	// Smooth uneven mouse input (but don't carry speed through a turn or stop)
+	// Actual speed:   0.8 → 0.0 → 1.6 → 0.4 → 1.2
+	// Smoothed speed: 0.8 → 0.7 → 0.8 → 0.7 → 0.8
+	if turned do next.smoothed_speed = 0
+	next.smoothed_speed +=
+		(travel_speed - next.smoothed_speed) * (1 - math.exp(-dt / PLAYER_SPEED_SMOOTHING))
+
+	// Should we consider the player stopped?
+	if next.stationary_time >= PLAYER_STOP_DELAY do next.smoothed_speed = 0
+
+	next.pose = player_next_pose(next)
+	if next.pose != current.pose {
+		next.elapsed = dt if current.pose == .Idle else 0
+	}
+	return next
+}
+
+player_next_pose :: proc(animation: PlayerAnimation) -> PlayerPose {
+	moving := animation.stationary_time == 0
+	// Hold the current pose across brief gaps between mouse events
+	if !moving && animation.stationary_time < PLAYER_STOP_DELAY do return animation.pose
+	if animation.stationary_time >= PLAYER_STOP_DELAY + 2 * PLAYER_LEAN_STEP do return .Idle
+
+	switch animation.pose {
+	case .Idle:
+		if moving do return .Neutral
+	case .Neutral:
+		if animation.elapsed >= PLAYER_LEAN_STEP {
+			return .HalfLean if moving else .Idle
 		}
-	} else {
-		player.idle_time = 0
+	case .HalfLean:
+		if animation.stationary_time >= PLAYER_STOP_DELAY + PLAYER_LEAN_STEP do return .Neutral
+		if moving &&
+		   animation.elapsed >= PLAYER_LEAN_STEP &&
+		   animation.smoothed_speed >= PLAYER_FULL_LEAN_ENTER {
+			return .FullLean
+		}
+	case .FullLean:
+		if !moving || animation.smoothed_speed < PLAYER_FULL_LEAN_EXIT do return .HalfLean
 	}
+	return animation.pose
 }
 
 ai_players_init :: proc(config: PlayerConfig, players: []Player) {
@@ -103,25 +181,22 @@ ai_players_init :: proc(config: PlayerConfig, players: []Player) {
 ai_players_update :: proc(config: PlayerConfig, players: []Player, screen_x, dt: f32) {
 	// Just wander a bit (with random turns) at slightly different speeds
 	for &player, i in players {
+		direction := player.facing
 		max_x := max(0, screen_x - player.width)
 		if player.x <= 0 {
-			player.facing = .Right
+			direction = .Right
 		} else if player.x >= max_x {
-			player.facing = .Left
+			direction = .Left
 		} else if rand.float32() < dt * 0.5 {
-			player.facing = .Right if player.facing == .Left else .Left
+			direction = .Right if direction == .Left else .Left
 		}
 		// 15%, 20%, etc. of the player’s speed
 		distance := config.speed * (0.15 + 0.05 * f32(i)) * dt
-		if player.facing == .Left do distance = -distance
+		if direction == .Left do distance = -distance
+		old_x := player.x
 		player.x = clamp(player.x + distance, 0, max_x)
-		player_update_squash_timer(&player, dt)
+		player_update_motion(&player, player.x - old_x, config.speed, dt)
 	}
-}
-
-@(private = "file")
-player_update_squash_timer :: proc(player: ^Player, dt: f32) {
-	player.squash_timer = max(0, player.squash_timer - dt)
 }
 
 player_react_to_catch :: proc(config: PlayerConfig, player: ^Player) {
@@ -153,9 +228,16 @@ player_draw :: proc(player: Player, config: PlayerConfig) {
 }
 
 player_frame :: proc(player: Player) -> PlayerFrame {
-	if player.moving != .Idle do return .Rest
-
-	// Alternative between the two "restless" frames
-	step_index := int(max(0, player.idle_time) / PLAYER_IDLE_STEP)
-	return .RestlessB if step_index % 2 == 1 else .RestlessA
+	switch player.animation.pose {
+	case .Idle:
+		step_index := int(max(0, player.animation.elapsed) / PLAYER_IDLE_STEP)
+		return .RestlessB if step_index % 2 == 1 else .RestlessA
+	case .Neutral:
+		return .Rest
+	case .HalfLean:
+		return .HalfLean
+	case .FullLean:
+		return .FullLean
+	}
+	unreachable()
 }
