@@ -6,6 +6,8 @@ import "core:math/rand"
 AI_PLAYER_COUNT :: 3
 AI_PLAYER_SCALE :: 0.6
 
+PLAYER_IDLE_STEP :: 0.35 // 350ms
+
 Moving :: enum {
 	Idle,
 	Left,
@@ -27,6 +29,7 @@ Player :: struct {
 	moving:        Moving,
 	facing:        Moving,
 	squash_timer:  f32,
+	idle_time:     f32,
 	// TODO
 	// hitbox_offset: k2.Vec2,
 	// hitbox_size:   k2.Vec2,
@@ -70,6 +73,20 @@ player_update :: proc(config: PlayerConfig, player: ^Player, dt: f32) {
 	}
 
 	player_update_squash_timer(player, dt)
+
+	// Idle animation:
+	PLAYER_IDLE_DURATION :: 4 * PLAYER_IDLE_STEP // 4 steps
+
+	if player.moving == .Idle {
+		player.idle_time += dt
+		// Two small fidgets, then hold the first pose for some irregular pause
+		if player.idle_time >= PLAYER_IDLE_DURATION {
+			player_idle_pause := rand.float32_range(1, 3)
+			player.idle_time -= PLAYER_IDLE_DURATION + player_idle_pause
+		}
+	} else {
+		player.idle_time = 0
+	}
 }
 
 ai_players_init :: proc(config: PlayerConfig, players: []Player) {
@@ -114,6 +131,7 @@ player_react_to_catch :: proc(config: PlayerConfig, player: ^Player) {
 player_draw :: proc(player: Player, config: PlayerConfig) {
 	source := k2.get_texture_rect(config.sprite)
 	source.w /= len(PlayerFrame)
+	source.x = f32(player_frame(player)) * source.w
 
 	player_box := k2.Rect {
 		x = player.x,
@@ -132,4 +150,12 @@ player_draw :: proc(player: Player, config: PlayerConfig) {
 	if player.facing == .Left do source.w = -source.w
 
 	k2.draw_texture_fit(config.sprite, source, player_box)
+}
+
+player_frame :: proc(player: Player) -> PlayerFrame {
+	if player.moving != .Idle do return .Rest
+
+	// Alternative between the two "restless" frames
+	step_index := int(max(0, player.idle_time) / PLAYER_IDLE_STEP)
+	return .RestlessB if step_index % 2 == 1 else .RestlessA
 }
