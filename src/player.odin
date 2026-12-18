@@ -218,7 +218,9 @@ player_draw :: proc(player: Player, config: PlayerConfig) {
 	if player.squash_timer > 0 {
 		squashed_h := player_box.h * config.squash_scale_y
 		player_box.y += player_box.h - squashed_h
-		player_box.w *= config.squash_scale_x
+		squashed_w := player_box.w * config.squash_scale_x
+		player_box.x += (player_box.w - squashed_w) / 2
+		player_box.w = squashed_w
 		player_box.h = squashed_h
 	}
 
