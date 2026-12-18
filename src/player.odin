@@ -215,6 +215,8 @@ player_draw :: proc(player: Player, config: PlayerConfig) {
 		h = player.height,
 	}
 
+	player_draw_shadow(player_box, player.width / source.w)
+
 	if player.squash_timer > 0 {
 		squashed_h := player_box.h * config.squash_scale_y
 		player_box.y += player_box.h - squashed_h
@@ -229,6 +231,7 @@ player_draw :: proc(player: Player, config: PlayerConfig) {
 	k2.draw_texture_fit(config.sprite, source, player_box)
 }
 
+@(private = "file")
 player_frame :: proc(player: Player) -> PlayerFrame {
 	switch player.animation.pose {
 	case .Idle:
@@ -242,4 +245,18 @@ player_frame :: proc(player: Player) -> PlayerFrame {
 		return .FullLean
 	}
 	unreachable()
+}
+
+@(private = "file")
+player_draw_shadow :: proc(box: k2.Rect, pixel: f32) {
+	// Make an oval from rectangles one row at a time
+	widths := [?]int{18, 24, 28, 30, 30, 30, 28, 22, 12}
+	ink := k2.color_alpha(MENU_BACKDROP, 65)
+	center_x := box.x + box.w / 2
+	floor_y := box.y + box.h
+	for width, row in widths {
+		w := f32(width) * pixel
+		y := floor_y + f32(row - 8) * pixel
+		k2.draw_rect({center_x - w / 2, y, w, pixel}, ink)
+	}
 }
