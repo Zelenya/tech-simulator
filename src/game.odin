@@ -202,7 +202,7 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameUpdat
 	if !wave_ended do game_update_field(config, session, screen, dt)
 	modifier_system_update(config.modifier_effects, &session.modifiers, dt)
 	game_process_modifier_actions(config, session, screen.x)
-	if !wave_ended do effects_update(config.effects, session.player, &session.effects, dt)
+	if !wave_ended do effects_update(config, session.player, &session.effects, dt)
 
 	if session.lives <= 0 {
 		k2.play_sound(config.sounds.by_kind[.GameOver])

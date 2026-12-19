@@ -98,13 +98,13 @@ effects_on_item_outcome :: proc(
 	floor_debris_spawn(&effects.floor_debris, player, screen_width, outcome)
 }
 
-effects_update :: proc(config: EffectsConfig, player: Player, effects: ^Effects, dt: f32) {
-	floating_text_pool_update(config, &effects.floating_texts, dt)
+effects_update :: proc(game_config: GameConfig, player: Player, effects: ^Effects, dt: f32) {
+	floating_text_pool_update(game_config.effects, &effects.floating_texts, dt)
 	flash_update(effects, dt)
-	item_flash_update(config, effects, dt)
-	particle_dust_update(config, player, effects, dt)
+	item_flash_update(game_config.effects, effects, dt)
+	particle_dust_update(game_config, player, effects, dt)
 	particle_pool_update(&effects.particle_pool, dt)
-	shake_update(config, effects, dt)
+	shake_update(game_config.effects, effects, dt)
 }
 
 effects_clear :: proc(effects: ^Effects) {
@@ -271,20 +271,28 @@ Particle :: struct {
 	color:    k2.Color,
 }
 
-particle_dust_update :: proc(config: EffectsConfig, player: Player, effects: ^Effects, dt: f32) {
+particle_dust_update :: proc(game_config: GameConfig, player: Player, effects: ^Effects, dt: f32) {
+	config := game_config.effects
 	effects.dust_timer -= dt
 	if effects.dust_timer <= 0 {
-		// TODO: Switch to player floor offset when we have final sprite?
-		y := player.y + player.height - config.dust_floor_offset
+		// The rear wheel is ~11-12 pixels from the center of 32-pixel wide sprite
+		center_x := player.x + player.width / 2
+		wheel_offset := player.width * (11.5 / 32)
+		floor_offset := config.dust_floor_offset
+		if player.squash_timer > 0 {
+			wheel_offset *= game_config.player.squash_scale_x
+			floor_offset *= game_config.player.squash_scale_y
+		}
+		y := player.y + player.height - floor_offset
 		switch player.moving {
 		case .Left:
-			pos: k2.Vec2 = {player.x + player.width, y}
+			pos: k2.Vec2 = {center_x + wheel_offset, y}
 			for _ in 0 ..< config.dust_particle_count {
 				vx := rand.float32_range(0, config.particle_speed)
 				particle_dust_spawn(config, &effects.particle_pool, pos, vx)
 			}
 		case .Right:
-			pos: k2.Vec2 = {player.x, y}
+			pos: k2.Vec2 = {center_x - wheel_offset, y}
 			for _ in 0 ..< config.dust_particle_count {
 				vx := rand.float32_range(-config.particle_speed, 0)
 				particle_dust_spawn(config, &effects.particle_pool, pos, vx)
@@ -328,6 +336,9 @@ particle_dust_spawn :: proc(
 			),
 		},
 	)
+	dust := &particle_pool[len(particle_pool) - 1]
+	dust.x -= dust.size / 2
+	dust.y -= dust.size / 2
 }
 
 particle_pool_update :: proc(particle_pool: ^[dynamic]Particle, dt: f32) {

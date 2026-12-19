@@ -376,6 +376,7 @@ item_draw :: proc(
 
 @(private = "file")
 item_draw_circlular_outline :: proc(box: k2.Rect, color: k2.Color) {
+	// TODO: Should be a sprite?
 	// Note: All circular item sprites are 25x25. This is overspezialized (1 pixel wide) for that.
 	SPRITE_SIZE :: 25
 	bands := [?]struct {
