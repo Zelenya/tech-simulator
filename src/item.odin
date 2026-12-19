@@ -358,35 +358,51 @@ item_draw :: proc(
 		h = scale_h,
 	}
 
-	if flashing {
-		item_draw_flashing(item_config.shape, item_box, k2.WHITE)
-	} else {
-		k2.draw_texture_fit(item_config.sprite, k2.get_texture_rect(item_config.sprite), item_box)
-		item_draw_outline(
-			item_config.shape,
-			item_box,
-			3,
-			get_item_color(rules.item_preference, item_config),
-		)
+	color := k2.WHITE if flashing else get_item_color(rules.item_preference, item_config)
+	sprite := item_config.sprite
+	switch item_config.shape {
+	case .Rect:
+		if flashing {
+			k2.draw_rect(item_box, color)
+		} else {
+			k2.draw_texture_fit(sprite, k2.get_texture_rect(sprite), item_box)
+			k2.draw_rect_outline(item_box, 3, color)
+		}
+	case .Circle:
+		item_draw_circlular_outline(item_box, color)
+		if !flashing do k2.draw_texture_fit(sprite, k2.get_texture_rect(sprite), item_box)
 	}
 }
 
-item_draw_outline :: proc(shape: ItemShape, box: k2.Rect, thickness: f32, color: k2.Color) {
-	switch shape {
-	case .Rect:
-		k2.draw_rect_outline(box, thickness, color)
-	case .Circle:
-		// TODO: This is not really pixel-arty :)
-		k2.draw_circle_outline(k2.rect_center(box), box.w / 2, thickness, color)
+@(private = "file")
+item_draw_circlular_outline :: proc(box: k2.Rect, color: k2.Color) {
+	// Note: All circular item sprites are 25x25. This is overspezialized (1 pixel wide) for that.
+	SPRITE_SIZE :: 25
+	bands := [?]struct {
+		w, h: f32,
+	} {
+		{9, 1},
+		{13, 1},
+		{17, 1},
+		{19, 1},
+		{21, 1},
+		{23, 2},
+		{25, 2},
+		{27, 9},
+		{25, 2},
+		{23, 2},
+		{21, 1},
+		{19, 1},
+		{17, 1},
+		{13, 1},
+		{9, 1},
 	}
-}
-
-item_draw_flashing :: proc(shape: ItemShape, box: k2.Rect, color: k2.Color) {
-	switch shape {
-	case .Rect:
-		k2.draw_rect(box, color)
-	case .Circle:
-		k2.draw_circle(k2.rect_center(box), box.w / 2, color)
+	pixel := box.w / SPRITE_SIZE
+	y := box.y - pixel
+	for band in bands {
+		w, h := band.w * pixel, band.h * pixel
+		k2.draw_rect({box.x + (box.w - w) / 2, y, w, h}, color)
+		y += h
 	}
 }
 
