@@ -55,9 +55,6 @@ Player :: struct {
 	facing:        Moving,
 	squash_timer:  f32,
 	animation:     PlayerAnimation,
-	// TODO
-	// hitbox_offset: k2.Vec2,
-	// hitbox_size:   k2.Vec2,
 }
 
 player_init :: proc(config: PlayerConfig, scale: f32 = 1) -> Player {
@@ -203,18 +200,45 @@ player_react_to_catch :: proc(config: PlayerConfig, player: ^Player) {
 	player.squash_timer = config.squash_time
 }
 
+// For drawing and good items
+player_bounds :: proc(player: Player) -> k2.Rect {
+	return {player.x, player.y, player.width, player.height}
+}
+
+// For bad items
+player_hitboxes :: proc(player: Player) -> (head, body: k2.Rect) {
+	SPRITE_WIDTH :: 32 // TODO: How to pass it properly?
+	SPRITE_HEIGHT :: 42
+
+	head_x: f32
+	switch player.animation.pose {
+	case .Idle, .Neutral:
+		head_x = 10
+	case .HalfLean:
+		head_x = 6
+	case .FullLean:
+		head_x = 3
+	}
+
+	head = {head_x, 3, 13, 11}
+	body = {8, 14, 16, 13}
+	if player.facing == .Left do head.x = SPRITE_WIDTH - head.x - head.w
+
+	to_screen :: proc(player: Player, box: k2.Rect) -> k2.Rect {
+		sx := player.width / SPRITE_WIDTH
+		sy := player.height / SPRITE_HEIGHT
+		return {player.x + box.x * sx, player.y + box.y * sy, box.w * sx, box.h * sy}
+	}
+
+	return to_screen(player, head), to_screen(player, body)
+}
+
 player_draw :: proc(player: Player, config: PlayerConfig) {
 	source := k2.get_texture_rect(config.sprite)
 	source.w /= len(PlayerFrame)
 	source.x = f32(player_frame(player)) * source.w
 
-	player_box := k2.Rect {
-		x = player.x,
-		y = player.y,
-		w = player.width,
-		h = player.height,
-	}
-
+	player_box := player_bounds(player)
 	player_draw_shadow(player_box, player.width / source.w)
 
 	if player.squash_timer > 0 {

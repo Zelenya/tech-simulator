@@ -291,24 +291,13 @@ item_update :: proc(
 		}
 	}
 
-	if rules.good_catch_magnet > 1 && item_is_good(def) {
+	_, is_good := def.effect.(GoodItemCaught)
+	if rules.good_catch_magnet > 1 && is_good {
 		to_player := (player.x + player.width / 2) - (item.x + item.width / 2)
 		if abs(to_player) <= 2 * player.width {
 			item.x += to_player * min(rules.good_catch_magnet * dt, 1)
 		}
 	}
-}
-
-item_is_good :: proc(def: ItemDef) -> bool {
-	switch effect in def.effect {
-	case GoodItemCaught:
-		return true
-	case BadItemCaught:
-		return false
-	case NeutralItemCaught:
-		return false
-	}
-	return false
 }
 
 item_outcome :: proc(
@@ -557,12 +546,16 @@ item_pool_update :: proc(
 		}
 
 		// Item can be caught (first only by player, later by "ai")
-		_, is_good := def.effect.(GoodItemCaught)
-		collision_margin := rules.good_catch_margin if is_good else 0
-		catcher, catch_point := item_try_catch(player, start, item^, collision_margin)
+		catcher, catch_point := item_try_catch(player, start, item^, def, rules.good_catch_margin)
 		if catcher == nil {
 			for &ai_player in ai_players {
-				catcher, catch_point = item_try_catch(&ai_player, start, item^, collision_margin)
+				catcher, catch_point = item_try_catch(
+					&ai_player,
+					start,
+					item^,
+					def,
+					rules.good_catch_margin,
+				)
 				if catcher != nil do break
 			}
 		}
@@ -586,20 +579,36 @@ item_pool_update :: proc(
 	return item_outcomes[:]
 }
 
-
 @(private = "file")
 item_try_catch :: proc(
 	player: ^Player,
 	start: k2.Vec2,
 	item: Item,
-	margin: f32,
+	def: ItemDef,
+	good_margin: f32,
 ) -> (
 	^Player,
 	k2.Vec2,
 ) {
+	contact: Maybe(k2.Vec2)
+	if _, is_bad := def.effect.(BadItemCaught); is_bad {
+		head, body := player_hitboxes(player^)
+		contact = item_contact(head, start, item)
+		if contact == nil do contact = item_contact(body, start, item)
+	} else {
+		_, is_good := def.effect.(GoodItemCaught)
+		margin := good_margin if is_good else 0
+		contact = item_contact(player_bounds(player^), start, item, margin)
+	}
+	if point, hit := contact.?; hit do return player, point
+	return nil, {}
+}
+
+@(private = "file")
+item_contact :: proc(box: k2.Rect, start: k2.Vec2, item: Item, margin: f32 = 0) -> Maybe(k2.Vec2) {
 	// Need to check horizontal and vertical overlap at the same time
-	player_min := k2.Vec2{player.x, player.y}
-	player_max := player_min + {player.width, player.height}
+	player_min := k2.Vec2{box.x, box.y}
+	player_max := player_min + {box.w, box.h}
 	item_size := k2.Vec2{item.width, item.height}
 	lower := player_min - item_size - margin
 	upper := player_max + margin
@@ -609,7 +618,7 @@ item_try_catch :: proc(
 	enter, leave: f32 = 0, 1
 	for distance, axis in movement {
 		if distance == 0 {
-			if start[axis] <= lower[axis] || start[axis] >= upper[axis] do return nil, {}
+			if start[axis] <= lower[axis] || start[axis] >= upper[axis] do return nil
 			continue
 		}
 
@@ -618,14 +627,13 @@ item_try_catch :: proc(
 		enter = max(enter, min(t0, t1))
 		leave = min(leave, max(t0, t1))
 	}
-	// No catch, return
-	if enter >= leave do return nil, {}
+	if enter >= leave do return nil
 
 	// Calculate the contact point
 	impact := start + movement * enter
 	near := linalg.clamp(impact, player_min, player_max)
 	far := linalg.clamp(impact + item_size, player_min, player_max)
-	return player, (near + far) / 2
+	return (near + far) / 2
 }
 
 item_pool_reset_active :: proc(rules: GameRules, item_pool: ^ItemPool) {
