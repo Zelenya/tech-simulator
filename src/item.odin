@@ -3,6 +3,7 @@ package game
 import k2 "../karl2d"
 import "base:runtime"
 import "core:math"
+import "core:math/linalg"
 import "core:math/rand"
 
 // TODO: I'm not happy with this shape, see more usage and re-shape
@@ -70,6 +71,7 @@ ItemOutcome :: struct {
 	item:        Item,
 	base_points: u32,
 	catcher:     ^Player,
+	catch_point: k2.Vec2,
 }
 
 item_outcome_is_caught :: proc(outcome: ItemOutcome) -> bool {
@@ -557,24 +559,20 @@ item_pool_update :: proc(
 		// Item can be caught (first only by player, later by "ai")
 		_, is_good := def.effect.(GoodItemCaught)
 		collision_margin := rules.good_catch_margin if is_good else 0
-		catcher: ^Player
-		if has_collision(player^, start, item^, collision_margin) {
-			catcher = player
-		} else {
+		catcher, catch_point := item_try_catch(player, start, item^, collision_margin)
+		if catcher == nil {
 			for &ai_player in ai_players {
-				if has_collision(ai_player, start, item^, collision_margin) {
-					catcher = &ai_player
-					break
-				}
+				catcher, catch_point = item_try_catch(&ai_player, start, item^, collision_margin)
+				if catcher != nil do break
 			}
 		}
-		// Item can be leaving the screen
+
 		is_offscreen := item.y + item.height / 2 > screen.y
-		// Reconciliate into a terminal state/outcome
 		outcome, is_terminal := item_outcome(item^, def.effect, catcher != nil, is_offscreen).?
 
 		if is_terminal {
 			outcome.catcher = catcher
+			outcome.catch_point = catch_point
 			// The tail item moves into this slot and keeps its original spawn time
 			original_index = len(item_pool.items) - 1
 			_ = item_pool_remove_at(item_pool, i)
@@ -590,15 +588,28 @@ item_pool_update :: proc(
 
 
 @(private = "file")
-has_collision :: proc(player: Player, start: k2.Vec2, item: Item, margin: f32) -> bool {
-	// The item's top-left corner must be inside both expanded bounds at the same time.
-	lower := k2.Vec2{player.x - item.width - margin, player.y - item.height - margin}
-	upper := k2.Vec2{player.x + player.width + margin, player.y + player.height + margin}
+item_try_catch :: proc(
+	player: ^Player,
+	start: k2.Vec2,
+	item: Item,
+	margin: f32,
+) -> (
+	^Player,
+	k2.Vec2,
+) {
+	// Need to check horizontal and vertical overlap at the same time
+	player_min := k2.Vec2{player.x, player.y}
+	player_max := player_min + {player.width, player.height}
+	item_size := k2.Vec2{item.width, item.height}
+	lower := player_min - item_size - margin
+	upper := player_max + margin
+
+	// Check the entire movement
 	movement := k2.Vec2{item.x, item.y} - start
 	enter, leave: f32 = 0, 1
 	for distance, axis in movement {
 		if distance == 0 {
-			if start[axis] <= lower[axis] || start[axis] >= upper[axis] do return false
+			if start[axis] <= lower[axis] || start[axis] >= upper[axis] do return nil, {}
 			continue
 		}
 
@@ -607,7 +618,14 @@ has_collision :: proc(player: Player, start: k2.Vec2, item: Item, margin: f32) -
 		enter = max(enter, min(t0, t1))
 		leave = min(leave, max(t0, t1))
 	}
-	return enter < leave
+	// No catch, return
+	if enter >= leave do return nil, {}
+
+	// Calculate the contact point
+	impact := start + movement * enter
+	near := linalg.clamp(impact, player_min, player_max)
+	far := linalg.clamp(impact + item_size, player_min, player_max)
+	return player, (near + far) / 2
 }
 
 item_pool_reset_active :: proc(rules: GameRules, item_pool: ^ItemPool) {

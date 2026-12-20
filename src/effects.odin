@@ -73,16 +73,11 @@ effects_on_item_outcome :: proc(
 	switch outcome.kind {
 	case .CaughtGood:
 		k2.play_sound(config.sounds.by_kind[.CatchGood])
-		// TODO: We should pass something closer to collision's x,y
-		floating_text_spawn(
-			&effects.floating_texts,
-			{player.x + player.width / 2, player.y - 10},
-			u32(summary.score_delta),
-		)
+		popup := outcome.catch_point - {0, 10}
+		floating_text_spawn(&effects.floating_texts, popup, u32(summary.score_delta))
 	case .CaughtBad:
 		k2.play_sound(config.sounds.by_kind[.CatchBad])
-		// TODO: Improve position passing (maybe trigger particles somewhere else)
-		particles_spawn(config.effects, &effects.particle_pool, {outcome.item.x, outcome.item.y})
+		particles_spawn(config.effects, &effects.particle_pool, outcome.catch_point)
 		if summary.lives_delta < 0 {
 			effects_set_hit(config.effects, effects, k2.RED)
 		}
@@ -185,13 +180,16 @@ floating_text_draw :: proc(config: EffectsConfig, popup: FloatingText, font: k2.
 	text := fmt.tprintf("+%s", format_score(popup.points))
 	size := config.floating_text_size
 	bounds := k2.measure_text(text, size, font)
-	position := k2.Vec2{math.round(popup.x - bounds.x / 2), math.round(popup.y - bounds.y - rise)}
+	OUTLINE :: 2
+	right := game_screen_size().x - bounds.x - OUTLINE
+	x := clamp(popup.x - bounds.x / 2, OUTLINE, max(OUTLINE, right))
+	position := k2.Vec2{math.round(x), math.round(popup.y - bounds.y - rise)}
 
 	// Fade the overlapping outline strokes faster
 	outline := color_scale_alpha(INDIGO, alpha * alpha * alpha)
 	offsets := [?]k2.Vec2{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}}
 	for offset in offsets {
-		k2.draw_text(text, position + offset, size, outline, font)
+		k2.draw_text(text, position + offset * OUTLINE, size, outline, font)
 	}
 	k2.draw_text(text, position, size, color_scale_alpha(PAPER_WHITE, alpha), font)
 }
