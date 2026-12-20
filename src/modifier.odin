@@ -156,6 +156,16 @@ ModifierKind :: enum {
 	Continue,
 }
 
+modifier_give_up_time_left :: proc(modifiers: ModifierSystem, interval: f32) -> Maybe(f32) {
+	if interval <= 0 do return nil
+	for modifier in modifiers.runtime_states {
+		if state, active := modifier.(GiveUpModifier); active {
+			return max(0, interval - state.elapsed)
+		}
+	}
+	return nil
+}
+
 modifier_apply_rules :: proc(config: GameConfig, rules: ^GameRules, modifier: ModifierKind) {
 	effects := config.modifier_effects
 

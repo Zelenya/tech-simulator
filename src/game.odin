@@ -380,7 +380,6 @@ game_draw :: proc(config: GameConfig, session: Session) {
 	hud_font := config.fonts.by_kind[.P].font
 	margin := config.hud.margin
 
-	// all the main elements
 	game_background_draw(config, session.tutorial_timer)
 	ripple_left := max(0, session.effects.combo_ripple_until - session.elapsed_time)
 	combo_bar_draw(screen.x, margin, hud_font, session.combo, ripple_left)
@@ -393,22 +392,7 @@ game_draw :: proc(config: GameConfig, session: Session) {
 		item_draw(config.items, session.rules, item, false)
 	}
 	effects_draw_foreground(config, session.rules, session.effects)
-
-	// lives
-	// TODO: Move to the right and draw in other direction
-	for i in 1 ..= session.lives {
-		rect := k2.Rect {
-			x = screen.x - margin - f32(i) * (config.hud.lives_width + config.hud.lives_gap),
-			y = margin,
-			w = config.hud.lives_width,
-			h = config.hud.lives_height,
-		}
-		k2.draw_texture_fit(
-			config.hud.lives_sprite,
-			k2.get_texture_rect(config.hud.lives_sprite),
-			rect,
-		)
-	}
+	game_lives_draw(config, session, screen.x)
 
 	if session.rules.show_score {
 		PADDING_X :: 12
@@ -422,6 +406,34 @@ game_draw :: proc(config: GameConfig, session: Session) {
 		text_y := field.y + math.round((field.h - bounds.y) / 2) - 3
 		k2.draw_text(label, {field.x + PADDING_X, text_y}, TEXT_SIZE, LETTER_INK, hud_font)
 	}
+}
+
+@(private = "file")
+game_lives_draw :: proc(config: GameConfig, session: Session, screen_width: f32) {
+	if session.lives <= 0 do return
+
+	// Layout
+	hud := config.hud
+	spacing := hud.lives_width + hud.lives_gap
+	span := f32(session.lives) * spacing
+	left := screen_width - hud.margin - span
+
+	// Hearts
+	source := k2.get_texture_rect(hud.lives_sprite)
+	for i in 0 ..< session.lives {
+		heart := k2.Rect{left + f32(i) * spacing, hud.margin, hud.lives_width, hud.lives_height}
+		k2.draw_texture_fit(hud.lives_sprite, source, heart)
+	}
+
+	// Countdown (for Give Up modifier)
+	interval := config.modifier_effects.give_up_timer
+	remaining, active := modifier_give_up_time_left(session.modifiers, interval).?
+	if !active do return
+	// Skip the trailing gap so the Give Up bar ends at the last heart
+	track := k2.Rect{left, hud.margin + hud.lives_height + 6, span - hud.lives_gap, 8}
+	fill := window_draw_bevel(track, RECESSED_BEVEL)
+	fill.w = math.ceil(fill.w * remaining / interval)
+	k2.draw_rect(fill, k2.DARK_RED if remaining <= 5 else INDIGO)
 }
 
 game_background_draw :: proc(config: GameConfig, tutorial_timer: f32) {

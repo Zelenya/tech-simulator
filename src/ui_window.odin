@@ -29,10 +29,12 @@ RECESSED_BEVEL :: BevelColors {
 	face         = {227, 225, 220, 255},
 }
 
-window_draw_bevel :: proc(rect: k2.Rect, colors: BevelColors) {
+window_draw_bevel :: proc(rect: k2.Rect, colors: BevelColors) -> k2.Rect {
 	k2.draw_rect(rect, colors.bottom_right)
 	k2.draw_rect({rect.x, rect.y, rect.w - BEVEL_EDGE, rect.h - BEVEL_EDGE}, colors.top_left)
-	k2.draw_rect(k2.rect_shrink(rect, BEVEL_EDGE, BEVEL_EDGE), colors.face)
+	face := k2.rect_shrink(rect, BEVEL_EDGE, BEVEL_EDGE)
+	k2.draw_rect(face, colors.face)
+	return face
 }
 
 // Draw the raised frame and return the title strip for its labels
@@ -165,9 +167,8 @@ window_draw_slider :: proc(
 	window_draw_label(label, row.labels, font, ink, .Left)
 	window_draw_label(value, row.labels, font, ink, .Right)
 
-	window_draw_bevel(row.track, RECESSED_BEVEL)
+	fill := window_draw_bevel(row.track, RECESSED_BEVEL)
 	thumb := window_slider_thumb(row.track, fraction)
-	fill := k2.rect_shrink(row.track, BEVEL_EDGE, BEVEL_EDGE)
 	fill.w = k2.rect_center(thumb).x - fill.x
 	k2.draw_rect(fill, TEAL)
 	colors := RAISED_BEVEL
