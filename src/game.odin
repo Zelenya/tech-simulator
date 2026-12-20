@@ -233,6 +233,8 @@ game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2
 		session.ai_players[:] if session.rules.final_mode else nil,
 	)
 
+	// Advance existing popups before spawning new ones
+	floating_text_pool_update(config.effects, &session.effects.floating_texts, dt)
 	for outcome in item_outcomes {
 		result := game_resolve_item_outcome(session.rules, session.combo, outcome)
 

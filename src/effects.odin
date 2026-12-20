@@ -77,7 +77,7 @@ effects_on_item_outcome :: proc(
 		floating_text_spawn(&effects.floating_texts, popup, u32(summary.score_delta))
 	case .CaughtBad:
 		k2.play_sound(config.sounds.by_kind[.CatchBad])
-		particles_spawn(config.effects, &effects.particle_pool, outcome.catch_point)
+		bad_catch_burst(config.effects, &effects.particle_pool, outcome.catch_point)
 		if summary.lives_delta < 0 {
 			effects_set_hit(config.effects, effects, k2.RED)
 		}
@@ -94,7 +94,6 @@ effects_on_item_outcome :: proc(
 }
 
 effects_update :: proc(game_config: GameConfig, player: Player, effects: ^Effects, dt: f32) {
-	floating_text_pool_update(game_config.effects, &effects.floating_texts, dt)
 	flash_update(effects, dt)
 	item_flash_update(game_config.effects, effects, dt)
 	particle_dust_update(game_config, player, effects, dt)
@@ -178,7 +177,9 @@ floating_text_draw :: proc(config: EffectsConfig, popup: FloatingText, font: k2.
 	rise := (1 - alpha) * fade_duration * config.floating_text_speed
 
 	text := fmt.tprintf("+%s", format_score(popup.points))
-	size := config.floating_text_size
+	POP_DURATION :: 0.100
+	pop := max(0, 1 - popup.elapsed / POP_DURATION)
+	size := config.floating_text_size * (1 + 0.25 * pop)
 	bounds := k2.measure_text(text, size, font)
 	OUTLINE :: 2
 	right := game_screen_size().x - bounds.x - OUTLINE
@@ -354,9 +355,27 @@ particle_pool_update :: proc(particle_pool: ^[dynamic]Particle, dt: f32) {
 	}
 }
 
-// TODO: play with colors and effects
-// Catching a good item: green/white, pop upward
-// Catching a bad item: red/white, sharper burst
+bad_catch_burst :: proc(config: EffectsConfig, particle_pool: ^[dynamic]Particle, pos: k2.Vec2) {
+	BURST_RED :: k2.Color{248, 55, 70, 255}
+	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
+	for i in 0 ..< count {
+		angle := 0.3 + math.TAU * f32(i) / f32(count)
+		strength := rand.float32()
+		speed := config.particle_speed * (2.0 + 0.9 * strength)
+		size := config.particle_size * (0.5 + 0.5 * strength)
+		particle := Particle {
+			x        = pos.x - size / 2,
+			y        = pos.y - size / 2,
+			vx       = math.cos(angle) * speed,
+			vy       = math.sin(angle) * speed,
+			size     = size,
+			lifetime = config.particle_lifetime * (0.5 + 0.2 * strength),
+			color    = BURST_RED if i % 2 == 0 else k2.WHITE,
+		}
+		append_elem(particle_pool, particle)
+	}
+}
+
 particles_spawn :: proc(config: EffectsConfig, particle_pool: ^[dynamic]Particle, pos: k2.Vec2) {
 	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
 	for _ in 0 ..< count {
