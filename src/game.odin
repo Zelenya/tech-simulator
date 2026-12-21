@@ -5,6 +5,7 @@ import "base:runtime"
 import "core:container/queue"
 import "core:fmt"
 import "core:math"
+import "core:math/rand"
 
 TUTORIAL_DURATION :: 4.5
 TUTORIAL_FADE_DURATION :: 0.5
@@ -76,6 +77,7 @@ get_multiplier :: proc(rules: GameRules, combo: u32, item_kind: ItemKind) -> f32
 }
 
 Session :: struct {
+	seed:           u32,
 	player:         Player,
 	ai_players:     [AI_PLAYER_COUNT]Player,
 	item_catalog:   ItemCatalog,
@@ -94,28 +96,26 @@ Session :: struct {
 	tutorial_timer: f32,
 }
 
-game_starting_state :: proc(config: GameConfig, difficulty: Difficulty) -> Session {
-	return Session {
-		player = player_init(config.player),
-		rules = game_rules_build(config, difficulty, nil),
-		difficulty = difficulty,
-		lives = i8(config.difficulties[difficulty].lives),
-	}
-}
-
 game_init :: proc(
 	allocator: runtime.Allocator,
 	config: GameConfig,
 	difficulty: Difficulty,
 	seed: Maybe(u32) = nil,
 ) -> Session {
-	session := game_starting_state(config, difficulty)
+	session := Session {
+		seed       = seed.? or_else rand.uint32(),
+		player     = player_init(config.player),
+		rules      = game_rules_build(config, difficulty, nil),
+		difficulty = difficulty,
+		lives      = i8(config.difficulties[difficulty].lives),
+	}
+
 	session.item_catalog = item_catalog_init(allocator, config.items, config.item_pool)
 	session.item_pool = item_pool_init(
 		allocator,
 		config.item_pool.hard_cap,
 		session.rules.item_spawn_interval,
-		seed,
+		session.seed,
 	)
 	session.modifiers = modifier_system_init(allocator)
 	// TODO: Max is number of waves
@@ -158,7 +158,7 @@ when ODIN_DEBUG {
 	game_snapshot_from_session :: proc(session: Session) -> Snapshot {
 		return Snapshot {
 			difficulty = session.difficulty,
-			seed = session.item_pool.seed,
+			seed = session.seed,
 			modifier_picks = session.modifier_picks[:],
 			score = session.score,
 			lives = session.lives,
@@ -371,7 +371,16 @@ format_score :: proc(score: u32) -> string {
 	return fmt.tprintf("%s,%03d", format_score(score / 1000), score % 1000)
 }
 
-game_draw :: proc(config: GameConfig, session: Session) {
+game_preview_draw :: proc(config: GameConfig, background: BackgroundLayout) {
+	screen := game_screen_size()
+	game_background_draw(config, background, 0)
+	combo_bar_draw(screen.x, config.hud.margin, config.fonts.by_kind[.P].font, 0, 0)
+	player_draw(player_init(config.player), config.player)
+	game_lives_draw(config, screen.x, i8(config.difficulties[.Easy].lives))
+	game_score_draw(config, 0)
+}
+
+game_draw :: proc(config: GameConfig, background: BackgroundLayout, session: Session) {
 	if session.effects.camera_offset != {} {
 		set_game_camera(session.effects.camera_offset)
 	}
@@ -380,7 +389,7 @@ game_draw :: proc(config: GameConfig, session: Session) {
 	hud_font := config.fonts.by_kind[.P].font
 	margin := config.hud.margin
 
-	game_background_draw(config, session.tutorial_timer)
+	game_background_draw(config, background, session.tutorial_timer)
 	ripple_left := max(0, session.effects.combo_ripple_until - session.elapsed_time)
 	combo_bar_draw(screen.x, margin, hud_font, session.combo, ripple_left)
 	effects_draw_floor(session.effects)
@@ -392,42 +401,51 @@ game_draw :: proc(config: GameConfig, session: Session) {
 		item_draw(config.items, session.rules, item, false)
 	}
 	effects_draw_foreground(config, session.rules, session.effects)
-	game_lives_draw(config, session, screen.x)
-
-	if session.rules.show_score {
-		PADDING_X :: 12
-		TEXT_SIZE :: 28
-		label := fmt.tprint("Score", format_score(session.score))
-		bounds := k2.measure_text(label, TEXT_SIZE, hud_font)
-		width := math.round(bounds.x) + 2 * PADDING_X
-		field := k2.Rect{margin, margin, width, 42}
-		window_draw_bevel(field, RECESSED_BEVEL)
-		// Bottom of the text should sit below the center of its line box
-		text_y := field.y + math.round((field.h - bounds.y) / 2) - 3
-		k2.draw_text(label, {field.x + PADDING_X, text_y}, TEXT_SIZE, LETTER_INK, hud_font)
-	}
+	game_lives_draw(config, screen.x, session.lives, session.modifiers)
+	if session.rules.show_score do game_score_draw(config, session.score)
 }
 
 @(private = "file")
-game_lives_draw :: proc(config: GameConfig, session: Session, screen_width: f32) {
-	if session.lives <= 0 do return
+game_score_draw :: proc(config: GameConfig, score: u32) {
+	hud_font := config.fonts.by_kind[.P].font
+	margin := config.hud.margin
+	PADDING_X :: 12
+	TEXT_SIZE :: 28
+	label := fmt.tprint("Score", format_score(score))
+	bounds := k2.measure_text(label, TEXT_SIZE, hud_font)
+	width := math.round(bounds.x) + 2 * PADDING_X
+	field := k2.Rect{margin, margin, width, 42}
+	window_draw_bevel(field, RECESSED_BEVEL)
+	// Bottom of the text should sit below the center of its line box
+	text_y := field.y + math.round((field.h - bounds.y) / 2) - 3
+	k2.draw_text(label, {field.x + PADDING_X, text_y}, TEXT_SIZE, LETTER_INK, hud_font)
+}
+
+@(private = "file")
+game_lives_draw :: proc(
+	config: GameConfig,
+	screen_width: f32,
+	lives: i8,
+	modifiers: ModifierSystem = {},
+) {
+	if lives <= 0 do return
 
 	// Layout
 	hud := config.hud
 	spacing := hud.lives_width + hud.lives_gap
-	span := f32(session.lives) * spacing
+	span := f32(lives) * spacing
 	left := screen_width - hud.margin - span
 
 	// Hearts
 	source := k2.get_texture_rect(hud.lives_sprite)
-	for i in 0 ..< session.lives {
+	for i in 0 ..< lives {
 		heart := k2.Rect{left + f32(i) * spacing, hud.margin, hud.lives_width, hud.lives_height}
 		k2.draw_texture_fit(hud.lives_sprite, source, heart)
 	}
 
 	// Countdown (for Give Up modifier)
 	interval := config.modifier_effects.give_up_timer
-	remaining, active := modifier_give_up_time_left(session.modifiers, interval).?
+	remaining, active := modifier_give_up_time_left(modifiers, interval).?
 	if !active do return
 	// Skip the trailing gap so the Give Up bar ends at the last heart
 	track := k2.Rect{left, hud.margin + hud.lives_height + 6, span - hud.lives_gap, 8}
@@ -436,7 +454,72 @@ game_lives_draw :: proc(config: GameConfig, session: Session, screen_width: f32)
 	k2.draw_rect(fill, k2.DARK_RED if remaining <= 5 else INDIGO)
 }
 
-game_background_draw :: proc(config: GameConfig, tutorial_timer: f32) {
+BackgroundLayout :: struct {
+	seed:    u32,
+	board:   k2.Rect,
+	windows: [dynamic; 3]k2.Rect,
+}
+
+game_background_init :: proc(config: GameConfig, seed: u32) -> BackgroundLayout {
+	// Keep the layout stream separate from item draws and replay it on reload.
+	BACKGROUND_STREAM :: 1 << 32
+	random := rand.create(u64(seed) | BACKGROUND_STREAM)
+	gen := rand.default_random_generator(&random)
+	layout := game_background_layout(config, game_screen_size(), gen)
+	layout.seed = seed
+	return layout
+}
+
+game_background_layout :: proc(
+	config: GameConfig,
+	screen: k2.Vec2,
+	gen: rand.Generator,
+) -> (
+	layout: BackgroundLayout,
+) {
+	GAP :: 24
+
+	// Place the whiteboard above the floor on the left
+	floor_y := screen.y - config.background.pieces[.Floor].height
+	whiteboard := config.background.pieces[.Whiteboard]
+	layout.board = {
+		x = GAP,
+		y = floor_y - whiteboard.height - GAP,
+		w = whiteboard.width,
+		h = whiteboard.height,
+	}
+	board_top_right := k2.rect_top_right(k2.rect_expand(layout.board, GAP, GAP))
+
+	// Windows will go below the HUD and above the player and floor
+	player_top := screen.y - config.player.height - config.player.floor_offset
+	windows_top := config.hud.margin + COMBO_PANEL_HEIGHT + GAP
+	windows_bottom := min(floor_y, player_top) - GAP
+	// Split the room into columns to place windows there without overlap
+	window := config.background.pieces[.Window]
+	window_count := cap(layout.windows)
+	column_width := (screen.x - GAP) / f32(window_count)
+	// Fit whole pixels so rounding the window size cannot reverse the x range.
+	max_scale := math.floor(column_width - GAP) / window.width
+	// Place each window (vary the position and size)
+	for i in 0 ..< window_count {
+		scale := min(rand.choice([]f32{0.9, 1, 1.1}, gen), max_scale)
+		width := math.round(window.width * scale)
+		height := math.round(window.height * scale)
+		// Pick a random horizontal position within the column
+		column_left := f32(i) * column_width + GAP
+		column_right := f32(i + 1) * column_width
+		x := math.round(rand.float32_range(column_left, column_right - width, gen))
+		// Pick a vertical position. Leave space above the whiteboard
+		max_y := windows_bottom - height
+		if x < board_top_right.x do max_y = min(max_y, board_top_right.y - height)
+		if max_y < windows_top do continue
+		y := math.round(rand.float32_range(windows_top, max_y, gen))
+		append(&layout.windows, k2.Rect{x, y, width, height})
+	}
+	return
+}
+
+game_background_draw :: proc(config: GameConfig, layout: BackgroundLayout, tutorial_timer: f32) {
 	screen := game_screen_size()
 	floor := config.background.pieces[.Floor]
 	wall := config.background.pieces[.Wall]
@@ -470,20 +553,10 @@ game_background_draw :: proc(config: GameConfig, tutorial_timer: f32) {
 		}
 	}
 
-	// TODO: Just mock, (pre)generate random positions
-	window_positions := [?]k2.Vec2{{276, 124}, {600, 200}, {900, 300}}
-	for position in window_positions {
-		window_rect := k2.rect_from_pos_size(position, {window.width, window.height})
-		k2.draw_texture_fit(window.sprite, k2.get_texture_rect(window.sprite), window_rect)
+	for rect in layout.windows {
+		k2.draw_texture_fit(window.sprite, k2.get_texture_rect(window.sprite), rect)
 	}
-
-	WHITEBOARD_MARGIN :: 24
-	board := k2.Rect {
-		x = WHITEBOARD_MARGIN,
-		y = floor_y - whiteboard.height - WHITEBOARD_MARGIN,
-		w = whiteboard.width,
-		h = whiteboard.height,
-	}
+	board := layout.board
 	k2.draw_texture_fit(whiteboard.sprite, k2.get_texture_rect(whiteboard.sprite), board)
 	if tutorial_timer > 0 do game_tutorial_draw(board, config.fonts.by_kind[.P], tutorial_timer)
 }

@@ -420,7 +420,6 @@ ItemPool :: struct {
 	items:          [dynamic]Item,
 	normal_active:  u8,
 	spawn_cooldown: f64,
-	seed:           u32,
 	kind_random:    rand.Default_Random_State,
 }
 
@@ -430,15 +429,13 @@ item_pool_init :: proc(
 	allocator: runtime.Allocator,
 	hard_cap: u8,
 	spawn_cooldown: f32,
-	seed: Maybe(u32) = nil,
+	seed: u32,
 ) -> ItemPool {
-	kind_seed := seed.? or_else rand.uint32()
 	return ItemPool {
 		items = make([dynamic]Item, 0, hard_cap, allocator),
 		normal_active = 0,
 		spawn_cooldown = f64(spawn_cooldown),
-		seed = kind_seed,
-		kind_random = rand.create(u64(kind_seed)),
+		kind_random = rand.create(u64(seed)),
 	}
 }
 

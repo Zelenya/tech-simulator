@@ -3,12 +3,14 @@ package game
 import k2 "../karl2d"
 import "base:runtime"
 import "core:fmt"
+import "core:math/rand"
 @(require) import "core:os"
 
 AppState :: struct {
-	scene:   Scene,
-	overlay: Overlay,
-	session: Session,
+	scene:      Scene,
+	overlay:    Overlay,
+	background: BackgroundLayout,
+	session:    Session,
 }
 
 PlayingScreen :: struct {}
@@ -39,15 +41,22 @@ app_init :: proc(app: ^AppState, config: GameConfig, allocator: runtime.Allocato
 	when ODIN_DEBUG {
 		if session, loaded := debug_session_init(allocator, config).?; loaded {
 			fmt.printfln("Loaded a game session from snapshot")
-			app.session = session
-			app.scene = PlayingScreen{}
+			app_begin_session(app, config, session)
 			app.overlay = PauseMenuState {
 				selected = FIRST_MENU_ROW,
 			}
 			return
 		}
 	}
+	app.background = game_background_init(config, rand.uint32())
 	app.scene = menu_title_init()
+}
+
+@(private = "file")
+app_begin_session :: proc(app: ^AppState, config: GameConfig, session: Session) {
+	app.session = session
+	app.background = game_background_init(config, session.seed)
+	app.scene = PlayingScreen{}
 }
 
 @(require_results)
@@ -90,6 +99,7 @@ app_reload_config :: proc(
 	}
 
 	config := candidate.value
+	app.background = game_background_init(config, app.background.seed)
 	audio_apply_sound_settings(audio^, config.sounds)
 	switch &scene in app.scene {
 	case WaveMenu(Difficulty):
@@ -121,7 +131,7 @@ app_frame :: proc(
 	session := &app.session
 	if _, playing := app.scene.(PlayingScreen); playing && app.overlay == nil {
 		update := game_update(config, session, dt)
-		game_draw(config, session^)
+		game_draw(config, app.background, session^)
 		switch update {
 		case .Continue:
 		case .ChooseModifier:
@@ -170,9 +180,9 @@ app_frame :: proc(
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
 		wave_menu_draw_cards(config, scene)
 		if picked {
-			session^ = game_init(allocator, config, choice)
-			session.tutorial_timer = TUTORIAL_DURATION
-			app.scene = PlayingScreen{}
+			run := game_init(allocator, config, choice)
+			run.tutorial_timer = TUTORIAL_DURATION
+			app_begin_session(app, config, run)
 		} else if escape {
 			app.scene = menu_title_init()
 		}
@@ -223,16 +233,16 @@ app_frame :: proc(
 app_draw_menu_backdrop :: proc(app: ^AppState, config: GameConfig, dt: f32) {
 	switch &scene in app.scene {
 	case TitleMenuState, GameOverMenuState:
-		game_background_draw(config, 0)
+		game_background_draw(config, app.background, 0)
 		if title, ok := &app.scene.(TitleMenuState); ok && app.overlay == nil {
 			menu_title_draw_papers(config, &title.papers, dt)
 		}
 	case WaveMenu(Difficulty):
-		game_draw(config, game_starting_state(config, .Easy))
+		game_preview_draw(config, app.background)
 	case PlayingScreen:
-		game_draw(config, app.session)
+		game_draw(config, app.background, app.session)
 	case WaveMenu(ModifierKind):
-		game_draw(config, app.session)
+		game_draw(config, app.background, app.session)
 		// A paused card picker stays behind the dialog
 		if app.overlay != nil do wave_menu_draw_cards(config, scene)
 	case nil:

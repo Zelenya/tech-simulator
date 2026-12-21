@@ -20,6 +20,7 @@ item_pool_spawn_caps_only_normal_items :: proc(t: ^testing.T) {
 		context.allocator,
 		hard_cap = rules.item_hard_cap,
 		spawn_cooldown = 0,
+		seed = 0,
 	)
 	defer delete(item_pool.items)
 
@@ -95,7 +96,12 @@ normal_spawns_keep_their_timing_across_a_long_frame :: proc(t: ^testing.T) {
 		item_normal_cap     = 4,
 		item_hard_cap       = 4,
 	}
-	pool := game.item_pool_init(context.allocator, rules.item_hard_cap, rules.item_spawn_interval)
+	pool := game.item_pool_init(
+		context.allocator,
+		rules.item_hard_cap,
+		rules.item_spawn_interval,
+		seed = 0,
+	)
 	defer delete(pool.items)
 	player := game.Player {
 		x = -100,

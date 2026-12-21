@@ -4,6 +4,7 @@ import k2 "../karl2d"
 import "core:fmt"
 import "core:math"
 
+COMBO_PANEL_HEIGHT :: 82
 COMBO_TIER_SIZE :: 10
 COMBO_FULL_HOLD :: 0.4
 
@@ -25,7 +26,7 @@ combo_bar_draw :: proc(screen_width, margin: f32, font: k2.Font, combo: u32, rip
 	// Center the frame on whole pixels and draw the "frame"
 	PANEL_WIDTH :: 280
 	x := math.round((screen_width - PANEL_WIDTH) / 2)
-	panel := k2.Rect{x, math.round(margin), PANEL_WIDTH, 82}
+	panel := k2.Rect{x, math.round(margin), PANEL_WIDTH, COMBO_PANEL_HEIGHT}
 	title := window_draw_frame(panel)
 	track := k2.Rect {
 		x = panel.x + WINDOW_PADDING,

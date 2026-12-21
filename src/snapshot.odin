@@ -9,7 +9,6 @@ when ODIN_DEBUG {
 
 	Snapshot :: struct {
 		difficulty:      Difficulty,
-		// Each launch starts its weighted item draws at this seed
 		seed:            Maybe(u32),
 		// Note: pick count is the zero-based wave index
 		modifier_picks:  []ModifierKind,
