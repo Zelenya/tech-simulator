@@ -199,10 +199,14 @@ game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameUpdat
 	session.elapsed_time += dt
 	session.tutorial_timer = max(0, session.tutorial_timer - dt)
 
+	lives_before := session.lives
 	if !wave_ended do game_update_field(config, session, screen, dt)
 	modifier_system_update(config.modifier_effects, &session.modifiers, dt)
 	game_process_modifier_actions(config, session, screen.x)
 	if !wave_ended do effects_update(config, session.player, &session.effects, dt)
+	if session.lives != lives_before {
+		effects_on_lives_changed(&session.effects, lives_before, session.lives)
+	}
 
 	if session.lives <= 0 {
 		k2.play_sound(config.sounds.by_kind[.GameOver])
@@ -234,7 +238,7 @@ game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2
 	)
 
 	// Advance existing popups before spawning new ones
-	floating_text_pool_update(config.effects, &session.effects.floating_texts, dt)
+	effects_floating_text_pool_update(config.effects, &session.effects.floating_texts, dt)
 	for outcome in item_outcomes {
 		result := game_resolve_item_outcome(session.rules, session.combo, outcome)
 
@@ -316,8 +320,9 @@ game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, scr
 
 		case ChangeLivesAction:
 			session.modifiers.pending_life_changes -= 1
-			session.lives = i8(clamp(int(session.lives) + int(action.delta), 0, int(max(i8))))
-			effects_set_hit(config.effects, &session.effects, k2.RED)
+			before := session.lives
+			session.lives = i8(clamp(int(before) + int(action.delta), 0, int(max(i8))))
+			if session.lives < before do effects_set_hit(config.effects, &session.effects, k2.RED)
 		}
 	}
 }
@@ -376,7 +381,7 @@ game_preview_draw :: proc(config: GameConfig, background: BackgroundLayout) {
 	game_background_draw(config, background, 0)
 	combo_bar_draw(screen.x, config.hud.margin, config.fonts.by_kind[.P].font, 0, 0)
 	player_draw(player_init(config.player), config.player)
-	game_lives_draw(config, screen.x, i8(config.difficulties[.Easy].lives))
+	effects_hearts_draw(config.hud, i8(config.difficulties[.Easy].lives))
 	game_score_draw(config, 0)
 }
 
@@ -384,7 +389,6 @@ game_draw :: proc(config: GameConfig, background: BackgroundLayout, session: Ses
 	if session.effects.camera_offset != {} {
 		set_game_camera(session.effects.camera_offset)
 	}
-	defer set_game_camera()
 	screen := game_screen_size()
 	hud_font := config.fonts.by_kind[.P].font
 	margin := config.hud.margin
@@ -401,8 +405,12 @@ game_draw :: proc(config: GameConfig, background: BackgroundLayout, session: Ses
 		item_draw(config.items, session.rules, item, false)
 	}
 	effects_draw_foreground(config, session.rules, session.effects)
-	game_lives_draw(config, screen.x, session.lives, session.modifiers)
 	if session.rules.show_score do game_score_draw(config, session.score)
+
+	// Anchor the life bar during a hit shake
+	set_game_camera()
+	effects_hearts_draw(config.hud, session.lives, session.effects.heart_timers)
+	game_give_up_timer_draw(config, screen.x, session.lives, session.modifiers)
 }
 
 @(private = "file")
@@ -422,31 +430,21 @@ game_score_draw :: proc(config: GameConfig, score: u32) {
 }
 
 @(private = "file")
-game_lives_draw :: proc(
+game_give_up_timer_draw :: proc(
 	config: GameConfig,
 	screen_width: f32,
 	lives: i8,
-	modifiers: ModifierSystem = {},
+	modifiers: ModifierSystem,
 ) {
 	if lives <= 0 do return
 
-	// Layout
-	hud := config.hud
-	spacing := hud.lives_width + hud.lives_gap
-	span := f32(lives) * spacing
-	left := screen_width - hud.margin - span
-
-	// Hearts
-	source := k2.get_texture_rect(hud.lives_sprite)
-	for i in 0 ..< lives {
-		heart := k2.Rect{left + f32(i) * spacing, hud.margin, hud.lives_width, hud.lives_height}
-		k2.draw_texture_fit(hud.lives_sprite, source, heart)
-	}
-
-	// Countdown (for Give Up modifier)
 	interval := config.modifier_effects.give_up_timer
 	remaining, active := modifier_give_up_time_left(modifiers, interval).?
 	if !active do return
+
+	hud := config.hud
+	span := f32(lives) * (hud.lives_width + hud.lives_gap)
+	left := screen_width - hud.margin - span
 	// Skip the trailing gap so the Give Up bar ends at the last heart
 	track := k2.Rect{left, hud.margin + hud.lives_height + 6, span - hud.lives_gap, 8}
 	fill := window_draw_bevel(track, RECESSED_BEVEL)

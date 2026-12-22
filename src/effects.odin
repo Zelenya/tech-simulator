@@ -4,6 +4,7 @@ import k2 "../karl2d"
 import "base:runtime"
 import "core:fmt"
 import "core:math"
+import "core:math/ease"
 import "core:math/rand"
 
 @(private = "file")
@@ -16,6 +17,7 @@ Effects :: struct {
 	dust_timer:         f32,
 	flash_color:        Maybe(k2.Color),
 	flash_timer:        f32,
+	heart_timers:       HeartTimers,
 	combo_ripple_until: f32,
 	item_flashes:       [dynamic]ItemFlash,
 	floating_texts:     [FLOATING_TEXT_CAP]FloatingText,
@@ -55,6 +57,78 @@ effects_set_hit :: proc(config: EffectsConfig, effects: ^Effects, flash_color: k
 	effects.flash_timer = config.full_flash_duration
 }
 
+LIFE_GAIN_DURATION :: 0.6
+LIFE_LOSS_DURATION :: 0.3
+
+// Should be more than enough to cover the usual 4–6 lives (it's impossible to loose more than a couple)
+HeartTimers :: [6]f32
+
+// Start the animation on lives change
+effects_on_lives_changed :: proc(effects: ^Effects, before, after: i8) {
+	// A frame can cost several lives (and might try to go into negative)
+	first := max(0, min(before, after))
+	duration: f32 = LIFE_GAIN_DURATION if after > before else LIFE_LOSS_DURATION
+	for i in first ..< min(max(before, after), len(effects.heart_timers)) {
+		effects.heart_timers[i] = duration
+	}
+}
+
+@(private = "file")
+effects_heart_timers_update :: proc(effects: ^Effects, dt: f32) {
+	for &remaining in effects.heart_timers {
+		if remaining > 0 do remaining = max(0, remaining - dt)
+	}
+}
+
+HeartState :: enum {
+	None,
+	Normal,
+	Gaining,
+	Losing,
+}
+
+effects_heart_state :: proc(owned: bool, remaining: f32) -> HeartState {
+	if owned {
+		return .Gaining if remaining > 0 else .Normal
+	} else {
+		return .Losing if remaining > 0 else .None
+	}
+}
+
+effects_hearts_draw :: proc(hud: HudConfig, lives: i8, timers: HeartTimers = {}) {
+	row_right := game_screen_size().x - hud.margin
+	normal_frame := k2.get_texture_rect(hud.lives_sprite)
+	normal_frame.w /= 2 // Normal heart on the left, white flash on the right
+	for i in 0 ..< max(int(lives), len(timers)) {
+		remaining := timers[i] if i < len(timers) else 0
+		source := normal_frame
+		offset, lift: f32
+		switch effects_heart_state(i < int(lives), remaining) {
+		case .None:
+			continue
+		case .Normal: // No need to do more adjustments
+		case .Gaining:
+			// Grow from below, overshoot, then settle
+			offset = ease.back_out(1 - remaining / LIFE_GAIN_DURATION) - 1
+			lift = math.round(hud.lives_height * offset)
+		case .Losing:
+			source.x = source.w
+			// Peak early, then shrink into the center of the slot
+			t := ease.sine_out(1 - remaining / LIFE_LOSS_DURATION)
+			offset = -ease.back_in(t)
+		}
+
+		x := row_right - f32(i + 1) * (hud.lives_width + hud.lives_gap)
+		rect := k2.Rect{x, hud.margin - lift, hud.lives_width, hud.lives_height}
+		rect = k2.rect_expand(
+			rect,
+			math.round(rect.w * offset / 2),
+			math.round(rect.h * offset / 2),
+		)
+		k2.draw_texture_fit(hud.lives_sprite, source, rect)
+	}
+}
+
 effects_on_combo_tier_up :: proc(effects: ^Effects, sounds: SoundsConfig, now: f32) {
 	effects.combo_ripple_until = now + COMBO_FULL_HOLD
 	k2.play_sound(sounds.by_kind[.ComboTierUp])
@@ -68,16 +142,16 @@ effects_on_item_outcome :: proc(
 	outcome: ItemOutcome,
 	summary: ItemOutcomeSummary,
 ) {
-	item_flash_spawn(effects, outcome.item)
+	effects_item_flash_spawn(effects, outcome.item)
 
 	switch outcome.kind {
 	case .CaughtGood:
 		k2.play_sound(config.sounds.by_kind[.CatchGood])
 		popup := outcome.catch_point - {0, 10}
-		floating_text_spawn(&effects.floating_texts, popup, u32(summary.score_delta))
+		effects_floating_text_spawn(&effects.floating_texts, popup, u32(summary.score_delta))
 	case .CaughtBad:
 		k2.play_sound(config.sounds.by_kind[.CatchBad])
-		bad_catch_burst(config.effects, &effects.particle_pool, outcome.catch_point)
+		effects_bad_catch_burst(config.effects, &effects.particle_pool, outcome.catch_point)
 		if summary.lives_delta < 0 {
 			effects_set_hit(config.effects, effects, k2.RED)
 		}
@@ -90,15 +164,20 @@ effects_on_item_outcome :: proc(
 		}
 	case .MissedOther:
 	}
-	floor_debris_spawn(&effects.floor_debris, player, screen_width, outcome)
+	effects_floor_debris_spawn(&effects.floor_debris, player, screen_width, outcome)
 }
 
 effects_update :: proc(game_config: GameConfig, player: Player, effects: ^Effects, dt: f32) {
-	flash_update(effects, dt)
-	item_flash_update(game_config.effects, effects, dt)
-	particle_dust_update(game_config, player, effects, dt)
-	particle_pool_update(&effects.particle_pool, dt)
-	shake_update(game_config.effects, effects, dt)
+	effects_item_flash_update(game_config.effects, effects, dt)
+	effects_particle_dust_update(game_config, player, effects, dt)
+	effects_particle_pool_update(&effects.particle_pool, dt)
+	effects_update_feedback(game_config.effects, effects, dt)
+}
+
+effects_update_feedback :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {
+	effects_heart_timers_update(effects, dt)
+	effects_flash_update(effects, dt)
+	effects_shake_update(config, effects, dt)
 }
 
 effects_clear :: proc(effects: ^Effects) {
@@ -116,18 +195,18 @@ effects_clear :: proc(effects: ^Effects) {
 }
 
 effects_draw_foreground :: proc(config: GameConfig, rules: GameRules, effects: Effects) {
-	flash_draw(effects)
+	effects_flash_draw(effects)
 
 	for item_flash in effects.item_flashes {
-		item_flash_draw(config.effects, config.items, rules, item_flash)
+		effects_item_flash_draw(config.effects, config.items, rules, item_flash)
 	}
 
 	for particle in effects.particle_pool {
-		particle_draw(particle)
+		effects_particle_draw(particle)
 	}
 
 	for text in effects.floating_texts {
-		if text.active do floating_text_draw(config.effects, text, config.fonts.by_kind[.P].font)
+		if text.active do effects_floating_text_draw(config.effects, text, config.fonts.by_kind[.P].font)
 	}
 }
 
@@ -139,7 +218,7 @@ FloatingText :: struct {
 	active:  bool,
 }
 
-floating_text_pool_update :: proc(
+effects_floating_text_pool_update :: proc(
 	config: EffectsConfig,
 	floating_text_pool: ^[FLOATING_TEXT_CAP]FloatingText,
 	dt: f32,
@@ -153,7 +232,7 @@ floating_text_pool_update :: proc(
 }
 
 // A full pool skips the newest popup so visible popups finish their animation.
-floating_text_spawn :: proc(
+effects_floating_text_spawn :: proc(
 	floating_text_pool: ^[FLOATING_TEXT_CAP]FloatingText,
 	pos: k2.Vec2,
 	points: u32,
@@ -170,7 +249,7 @@ floating_text_spawn :: proc(
 	}
 }
 
-floating_text_draw :: proc(config: EffectsConfig, popup: FloatingText, font: k2.Font) {
+effects_floating_text_draw :: proc(config: EffectsConfig, popup: FloatingText, font: k2.Font) {
 	fade_duration := min(config.floating_text_lifetime, 0.4)
 	remaining := config.floating_text_lifetime - popup.elapsed
 	alpha := clamp(remaining / fade_duration, 0, 1)
@@ -195,25 +274,25 @@ floating_text_draw :: proc(config: EffectsConfig, popup: FloatingText, font: k2.
 	k2.draw_text(text, position, size, color_scale_alpha(PAPER_WHITE, alpha), font)
 }
 
-flash_update :: proc(effects: ^Effects, dt: f32) {
+effects_flash_update :: proc(effects: ^Effects, dt: f32) {
 	if effects.flash_color != nil {
 		effects.flash_timer -= dt
 		if effects.flash_timer <= 0 do effects.flash_color = nil
 	}
 }
 
-flash_draw :: proc(effects: Effects) {
+effects_flash_draw :: proc(effects: Effects) {
 	if flash_color, is_flashing := effects.flash_color.?; is_flashing {
 		screen := game_screen_size()
 		k2.draw_rect_vec({0, 0}, screen, flash_color)
 	}
 }
 
-item_flash_spawn :: proc(effects: ^Effects, item: Item) {
+effects_item_flash_spawn :: proc(effects: ^Effects, item: Item) {
 	append(&effects.item_flashes, ItemFlash{item = item, elapsed = 0})
 }
 
-item_flash_update :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {
+effects_item_flash_update :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {
 	i := 0
 	for i < len(effects.item_flashes) {
 		flashing_item := &effects.item_flashes[i]
@@ -223,7 +302,7 @@ item_flash_update :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {
 				flashing_item.item.x + flashing_item.item.width / 2,
 				flashing_item.item.y + flashing_item.item.height / 2,
 			}
-			particles_spawn(config, &effects.particle_pool, pos)
+			effects_particles_spawn(config, &effects.particle_pool, pos)
 			unordered_remove(&effects.item_flashes, i)
 			continue
 		}
@@ -231,7 +310,7 @@ item_flash_update :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {
 	}
 }
 
-item_flash_draw :: proc(
+effects_item_flash_draw :: proc(
 	effects_config: EffectsConfig,
 	items_config: map[ItemKind]ItemConfig,
 	rules: GameRules,
@@ -242,7 +321,7 @@ item_flash_draw :: proc(
 	item_draw(items_config, rules, flashing_item.item, flashing)
 }
 
-shake_update :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {
+effects_shake_update :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {
 	if effects.shake_is_active {
 		effects.shake_elapsed += dt
 		if effects.shake_elapsed >= config.shake_duration {
@@ -250,11 +329,11 @@ shake_update :: proc(config: EffectsConfig, effects: ^Effects, dt: f32) {
 			effects.shake_elapsed = 0
 		}
 
-		effects.camera_offset = shake_offset(config, effects^)
+		effects.camera_offset = effects_shake_offset(config, effects^)
 	}
 }
 
-shake_offset :: proc(config: EffectsConfig, effects: Effects) -> k2.Vec2 {
+effects_shake_offset :: proc(config: EffectsConfig, effects: Effects) -> k2.Vec2 {
 	if !effects.shake_is_active do return {0, 0}
 	t := effects.shake_elapsed / config.shake_duration
 	strength := config.shake_strength * (1.0 - t)
@@ -270,7 +349,12 @@ Particle :: struct {
 	color:    k2.Color,
 }
 
-particle_dust_update :: proc(game_config: GameConfig, player: Player, effects: ^Effects, dt: f32) {
+effects_particle_dust_update :: proc(
+	game_config: GameConfig,
+	player: Player,
+	effects: ^Effects,
+	dt: f32,
+) {
 	config := game_config.effects
 	effects.dust_timer -= dt
 	if effects.dust_timer <= 0 {
@@ -288,13 +372,13 @@ particle_dust_update :: proc(game_config: GameConfig, player: Player, effects: ^
 			pos: k2.Vec2 = {center_x + wheel_offset, y}
 			for _ in 0 ..< config.dust_particle_count {
 				vx := rand.float32_range(0, config.particle_speed)
-				particle_dust_spawn(config, &effects.particle_pool, pos, vx)
+				effects_particle_dust_spawn(config, &effects.particle_pool, pos, vx)
 			}
 		case .Right:
 			pos: k2.Vec2 = {center_x - wheel_offset, y}
 			for _ in 0 ..< config.dust_particle_count {
 				vx := rand.float32_range(-config.particle_speed, 0)
-				particle_dust_spawn(config, &effects.particle_pool, pos, vx)
+				effects_particle_dust_spawn(config, &effects.particle_pool, pos, vx)
 			}
 		case .Idle:
 		}
@@ -302,7 +386,7 @@ particle_dust_update :: proc(game_config: GameConfig, player: Player, effects: ^
 	}
 }
 
-particle_dust_spawn :: proc(
+effects_particle_dust_spawn :: proc(
 	config: EffectsConfig,
 	particle_pool: ^[dynamic]Particle,
 	pos: k2.Vec2,
@@ -340,7 +424,7 @@ particle_dust_spawn :: proc(
 	dust.y -= dust.size / 2
 }
 
-particle_pool_update :: proc(particle_pool: ^[dynamic]Particle, dt: f32) {
+effects_particle_pool_update :: proc(particle_pool: ^[dynamic]Particle, dt: f32) {
 	i := 0
 	for i < len(particle_pool) {
 		particle := &particle_pool[i]
@@ -355,7 +439,11 @@ particle_pool_update :: proc(particle_pool: ^[dynamic]Particle, dt: f32) {
 	}
 }
 
-bad_catch_burst :: proc(config: EffectsConfig, particle_pool: ^[dynamic]Particle, pos: k2.Vec2) {
+effects_bad_catch_burst :: proc(
+	config: EffectsConfig,
+	particle_pool: ^[dynamic]Particle,
+	pos: k2.Vec2,
+) {
 	BURST_RED :: k2.Color{248, 55, 70, 255}
 	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
 	for i in 0 ..< count {
@@ -376,7 +464,11 @@ bad_catch_burst :: proc(config: EffectsConfig, particle_pool: ^[dynamic]Particle
 	}
 }
 
-particles_spawn :: proc(config: EffectsConfig, particle_pool: ^[dynamic]Particle, pos: k2.Vec2) {
+effects_particles_spawn :: proc(
+	config: EffectsConfig,
+	particle_pool: ^[dynamic]Particle,
+	pos: k2.Vec2,
+) {
 	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
 	for _ in 0 ..< count {
 		append_elem(
@@ -400,7 +492,7 @@ particles_spawn :: proc(config: EffectsConfig, particle_pool: ^[dynamic]Particle
 	}
 }
 
-particle_draw :: proc(particle: Particle) {
+effects_particle_draw :: proc(particle: Particle) {
 	alpha := 1.0 - particle.elapsed / particle.lifetime
 	color := color_scale_alpha(particle.color, alpha)
 	k2.draw_rect({particle.x, particle.y, particle.size, particle.size}, color)
@@ -431,7 +523,7 @@ FloorPiece :: struct {
 }
 
 @(private = "file")
-floor_debris_spawn :: proc(
+effects_floor_debris_spawn :: proc(
 	debris: ^FloorDebris,
 	player: Player,
 	screen_width: f32,
@@ -522,7 +614,7 @@ effects_update_floor :: proc(
 			reach := 10 + 0.25 * piece.width
 			strength := speed_factor * max(1 - gap / reach, 0) * max(1 - abs(depth) / 20, 0)
 			if strength >= NUDGE_THRESHOLD {
-				floor_piece_nudge(piece, direction, depth, strength, gen)
+				effects_floor_piece_nudge(piece, direction, depth, strength, gen)
 			}
 		}
 		// Slide and rotate each scrap while it’s hopping
@@ -554,7 +646,7 @@ effects_update_floor :: proc(
 }
 
 @(private = "file")
-floor_piece_nudge :: proc(
+effects_floor_piece_nudge :: proc(
 	piece: ^FloorPiece,
 	direction, depth, strength: f32,
 	gen: rand.Generator,

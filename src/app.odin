@@ -148,6 +148,8 @@ app_frame :: proc(
 		return .KeepRunning
 	}
 
+	// A hit on the last frame of a wave can carry into the card picker or game over.
+	if app.overlay == nil do effects_update_feedback(config.effects, &session.effects, dt)
 	app_draw_menu_backdrop(app, config, dt)
 	switch &overlay in app.overlay {
 	case PauseMenuState:
@@ -209,6 +211,7 @@ app_frame :: proc(
 		}
 
 	case GameOverMenuState:
+		effects_hearts_draw(config.hud, session.lives, session.effects.heart_timers)
 		action := menu_gameover(config.fonts, &scene.selected, session.score, scene.saved)
 		when ODIN_DEBUG {
 			if action == .SaveRun && !scene.saved {
