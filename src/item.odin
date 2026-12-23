@@ -39,11 +39,6 @@ ItemDef :: struct {
 	effect: CatchEffect,
 }
 
-WeightedItem :: struct {
-	kind:   ItemKind,
-	weight: f32,
-}
-
 GoodItemCaught :: struct {
 	points: u32,
 }
@@ -85,36 +80,23 @@ item_outcome_is_caught :: proc(outcome: ItemOutcome) -> bool {
 }
 
 ItemCatalog :: struct {
-	by_kind:           map[ItemKind]ItemDef,
-	good:              [dynamic]WeightedItem,
-	bad:               [dynamic]WeightedItem,
+	by_kind:           [ItemKind]ItemDef,
 	good_weight:       f32,
 	bad_weight:        f32,
 	good_to_bad_ratio: f32,
 }
 
 // TODO: This should be unified with item pool
-item_catalog_init :: proc(
-	allocator: runtime.Allocator,
-	item_configs: map[ItemKind]ItemConfig,
-	item_pool_config: ItemPoolConfig,
-) -> ItemCatalog {
-	item_count := len(item_configs)
-	item_catalog := ItemCatalog {
-		by_kind = make(map[ItemKind]ItemDef, item_count, allocator),
-		good    = make([dynamic]WeightedItem, 0, item_count, allocator),
-		bad     = make([dynamic]WeightedItem, 0, item_count, allocator),
+item_catalog_build :: proc(config: GameConfig, modifier_picks: []ModifierKind) -> ItemCatalog {
+	catalog := ItemCatalog {
+		good_to_bad_ratio = config.item_pool.good_to_bad_ratio,
 	}
-	item_catalog_reset_from_config(item_configs, item_pool_config, &item_catalog)
-	return item_catalog
-}
-
-item_catalog_rebuild :: proc(
-	config: GameConfig,
-	modifier_picks: []ModifierKind,
-	catalog: ^ItemCatalog,
-) {
-	item_catalog_reset_from_config(config.items, config.item_pool, catalog)
+	for kind, item in config.items {
+		catalog.by_kind[kind] = ItemDef {
+			weight = item.weight,
+			effect = item.effect,
+		}
+	}
 
 	preference: Maybe(ItemKind)
 	for modifier in modifier_picks {
@@ -123,66 +105,22 @@ item_catalog_rebuild :: proc(
 			modifier,
 		).?
 		if changes_preference do preference = new_preference
-		modifier_apply_catalog(config.modifier_effects, preference, catalog, modifier)
+		modifier_apply_catalog(config.modifier_effects, preference, &catalog, modifier)
 	}
-}
-
-item_catalog_reset_from_config :: proc(
-	item_configs: map[ItemKind]ItemConfig,
-	item_pool_config: ItemPoolConfig,
-	item_catalog: ^ItemCatalog,
-) {
-	clear(&item_catalog.by_kind)
-	item_catalog.good_to_bad_ratio = item_pool_config.good_to_bad_ratio
-
-	for kind, config in item_configs {
-		map_insert(
-			&item_catalog.by_kind,
-			kind,
-			ItemDef{weight = config.weight, effect = config.effect},
-		)
-	}
-
-	item_catalog_refill(item_catalog)
-}
-
-item_catalog_refill :: proc(item_catalog: ^ItemCatalog) {
-	clear(&item_catalog.good)
-	clear(&item_catalog.bad)
-	item_catalog.good_weight = 0
-	item_catalog.bad_weight = 0
 
 	// A seeded roll must cover the same weight intervals after every rebuild.
 	for kind in ItemKind {
-		def, present := item_catalog.by_kind[kind]
-		if !present do continue
-		switch effect in def.effect {
-		case NeutralItemCaught:
+		def := catalog.by_kind[kind]
+		switch _ in def.effect {
+		case nil, NeutralItemCaught:
 		case GoodItemCaught:
-			append_elem(&item_catalog.good, WeightedItem{kind = kind, weight = def.weight})
-			item_catalog.good_weight += def.weight
+			catalog.good_weight += def.weight
 		case BadItemCaught:
-			append_elem(&item_catalog.bad, WeightedItem{kind = kind, weight = def.weight})
-			item_catalog.bad_weight += def.weight
+			catalog.bad_weight += def.weight
 		}
 	}
+	return catalog
 }
-
-item_catalog_update_weight :: proc(
-	item_catalog: ^ItemCatalog,
-	item_kind: ItemKind,
-	multiplier: f32,
-) {
-	item := &item_catalog.by_kind[item_kind]
-	item.weight *= multiplier
-	item_catalog_refill(item_catalog)
-}
-
-item_catalog_update_good_to_bad_ratio :: proc(item_catalog: ^ItemCatalog, multiplier: f32) {
-	item_catalog.good_to_bad_ratio *= multiplier
-	item_catalog_refill(item_catalog)
-}
-
 
 ItemSpawnPolicy :: enum {
 	Normal,
@@ -225,31 +163,28 @@ item_init :: proc(
 }
 
 pick_weighted_item_kind :: proc(items: ItemCatalog, gen: rand.Generator) -> ItemKind {
-	weighted := items.good[:]
-	total_weight := items.good_weight
-	if rand.float32(gen) >= items.good_to_bad_ratio {
-		weighted = items.bad[:]
-		total_weight = items.bad_weight
-	}
-
-	return pick_weighted_item_kind_from(weighted, total_weight, gen)
-}
-
-pick_weighted_item_kind_from :: proc(
-	items: []WeightedItem,
-	total_weight: f32,
-	gen: rand.Generator,
-) -> ItemKind {
-	assert(len(items) > 0)
+	good := rand.float32(gen) < items.good_to_bad_ratio
+	total_weight := items.good_weight if good else items.bad_weight
 	assert(total_weight > 0)
-
 	r := rand.float32(gen) * total_weight
-	for d in items {
-		r -= d.weight
-		if r <= 0 do return d.kind
-	}
 
-	return items[0].kind
+	first: Maybe(ItemKind)
+	for kind in ItemKind {
+		def := items.by_kind[kind]
+		switch _ in def.effect {
+		case nil, NeutralItemCaught:
+			continue
+		case GoodItemCaught:
+			if !good do continue
+		case BadItemCaught:
+			if good do continue
+		}
+		if first == nil do first = kind
+		r -= def.weight
+		if r <= 0 do return kind
+	}
+	// Keep the original fallback if rounding leaves a positive remainder.
+	return first.?
 }
 
 item_update :: proc(

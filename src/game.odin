@@ -110,7 +110,7 @@ game_init :: proc(
 		lives      = i8(config.difficulties[difficulty].lives),
 	}
 
-	session.item_catalog = item_catalog_init(allocator, config.items, config.item_pool)
+	session.item_catalog = item_catalog_build(config, nil)
 	session.item_pool = item_pool_init(
 		allocator,
 		config.item_pool.hard_cap,
@@ -169,7 +169,7 @@ when ODIN_DEBUG {
 
 game_session_rebuild :: proc(config: GameConfig, session: ^Session) {
 	session.rules = game_rules_build(config, session.difficulty, session.modifier_picks[:])
-	item_catalog_rebuild(config, session.modifier_picks[:], &session.item_catalog)
+	session.item_catalog = item_catalog_build(config, session.modifier_picks[:])
 	if session.rules.final_mode do ai_players_init(config.player, session.ai_players[:])
 }
 

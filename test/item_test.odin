@@ -87,8 +87,10 @@ normal_spawns_keep_their_timing_across_a_long_frame :: proc(t: ^testing.T) {
 		good_weight       = 1,
 		good_to_bad_ratio = 1,
 	}
-	append(&catalog.good, game.WeightedItem{kind = .Normal, weight = 1})
-	defer delete(catalog.good)
+	catalog.by_kind[.Normal] = {
+		weight = 1,
+		effect = game.GoodItemCaught{},
+	}
 
 	rules := game.GameRules {
 		item_spawn_interval = 0.5,

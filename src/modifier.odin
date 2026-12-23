@@ -232,24 +232,20 @@ modifier_apply_catalog :: proc(
 		// We update preferences on the prev. wave, player should always have one
 		item_to_boost, has_preference := preference.?
 		if has_preference {
-			item_catalog_update_weight(
-				catalog,
-				item_to_boost,
-				effects.ask_for_referral_weight_multiplier,
-			)
+			catalog.by_kind[item_to_boost].weight *= effects.ask_for_referral_weight_multiplier
 		}
 
 	case .LeetCodeGrind:
-		item_catalog_update_good_to_bad_ratio(catalog, effects.leet_code_ratio_multiplier)
+		catalog.good_to_bad_ratio *= effects.leet_code_ratio_multiplier
 
 	case .LowerQualityBar:
-		item_catalog_update_good_to_bad_ratio(catalog, effects.lower_quality_bar_ratio_multiplier)
+		catalog.good_to_bad_ratio *= effects.lower_quality_bar_ratio_multiplier
 
 	case .TightenCV:
-		item_catalog_update_good_to_bad_ratio(catalog, effects.tighten_cv_ratio_multiplier)
+		catalog.good_to_bad_ratio *= effects.tighten_cv_ratio_multiplier
 
 	case .SprayAndPray:
-		item_catalog_update_good_to_bad_ratio(catalog, effects.spray_and_pray_ratio_multiplier)
+		catalog.good_to_bad_ratio *= effects.spray_and_pray_ratio_multiplier
 	}
 }
 
