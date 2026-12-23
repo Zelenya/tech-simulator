@@ -117,9 +117,9 @@ game_init :: proc(
 		session.rules.item_spawn_interval,
 		session.seed,
 	)
-	session.modifiers = modifier_system_init(allocator)
-	// TODO: Max is number of waves
-	session.modifier_picks = make([dynamic]ModifierKind, 0, 5, allocator)
+	max_picks := len(config.waves) - 1
+	session.modifiers = modifier_system_init(allocator, max_picks)
+	session.modifier_picks = make([dynamic]ModifierKind, 0, max_picks, allocator)
 	session.effects = effects_init(allocator, config.effects)
 	return session
 }

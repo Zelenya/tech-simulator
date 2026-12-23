@@ -99,11 +99,11 @@ item_catalog_init :: proc(
 	item_configs: map[ItemKind]ItemConfig,
 	item_pool_config: ItemPoolConfig,
 ) -> ItemCatalog {
+	item_count := len(item_configs)
 	item_catalog := ItemCatalog {
-		by_kind = make(map[ItemKind]ItemDef, allocator),
-		// TODO: Do we need some capacity here? or use maps?
-		good    = make([dynamic]WeightedItem, allocator),
-		bad     = make([dynamic]WeightedItem, allocator),
+		by_kind = make(map[ItemKind]ItemDef, item_count, allocator),
+		good    = make([dynamic]WeightedItem, 0, item_count, allocator),
+		bad     = make([dynamic]WeightedItem, 0, item_count, allocator),
 	}
 	item_catalog_reset_from_config(item_configs, item_pool_config, &item_catalog)
 	return item_catalog
@@ -423,8 +423,6 @@ ItemPool :: struct {
 	kind_random:    rand.Default_Random_State,
 }
 
-// TODO: Should probably just create outside of screen anyways, and then change this on spawn.
-// Also should properly pre-allocate and pre-create a list of items and reuse
 item_pool_init :: proc(
 	allocator: runtime.Allocator,
 	hard_cap: u8,

@@ -31,7 +31,6 @@ ItemFlash :: struct {
 }
 
 // TODO: Also needs better pools
-// TODO: Pass config for items and use it for flashes
 effects_init :: proc(allocator: runtime.Allocator, config: EffectsConfig) -> Effects {
 	// TODO: Pass active from difficulty config + dust (lifetime vs timer)
 	max_particles := 5 * (config.particle_count + config.dust_particle_count) + 20

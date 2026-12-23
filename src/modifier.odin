@@ -50,13 +50,12 @@ ModifierSystem :: struct {
 }
 
 // TODO: Add a way to pre-select/debug the picks
-modifier_system_init :: proc(allocator: runtime.Allocator) -> ModifierSystem {
+modifier_system_init :: proc(allocator: runtime.Allocator, max_picks: int) -> ModifierSystem {
 	pending_queue: queue.Queue(ModifierAction)
 	queue.init(&pending_queue, capacity = 8, allocator = allocator)
 
-	// TODO: check the limits, we shouldn't have that many ~4 capacity is ok to start with
 	return ModifierSystem {
-		runtime_states = make([dynamic]ModifierRuntime, 0, 4, allocator),
+		runtime_states = make([dynamic]ModifierRuntime, 0, max_picks, allocator),
 		pending_actions = pending_queue,
 	}
 }
