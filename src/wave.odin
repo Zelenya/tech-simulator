@@ -95,8 +95,9 @@ wave_menu_update :: proc(menu: ^WaveMenu($Kind), sounds: SoundsConfig, dt: f32) 
 	direct_pick: Maybe(CardIndex)
 	mouse := game_mouse_position()
 	if k2.mouse_button_went_down(.Left) && menu.pick_elapsed == nil {
-		// Check the click before moving the cards (we need to use the position they saw on screen)
-		direct_pick = wave_card_at_pointer(menu, mouse, in_flight = true)
+		// Check the click before moving the cards (we need to use the position they saw on screen).
+		// Disable the in-flight for difficulty to avoid misclicks on start
+		direct_pick = wave_card_at_pointer(menu, mouse, in_flight = Kind == ModifierKind)
 	}
 
 	// Advance the deal
