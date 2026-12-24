@@ -33,6 +33,12 @@ step :: proc() -> bool {
 	defer free_all(context.temp_allocator)
 	audio_update(game.audio)
 
+	for event in k2.get_events() {
+		if _, lost := event.(k2.Event_Window_Unfocused); lost {
+			app_on_focus_lost(&game.app)
+		}
+	}
+
 	dt := k2.get_frame_time()
 	camera := game_camera()
 	when ODIN_OS == .JS {

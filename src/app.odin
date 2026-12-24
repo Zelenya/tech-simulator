@@ -31,7 +31,12 @@ PauseMenuState :: struct {
 	selected: MenuRowIndex,
 }
 
+RestartState :: struct {
+	paused_scene: Scene,
+}
+
 Overlay :: union {
+	RestartState,
 	PauseMenuState,
 	SettingsMenuState,
 }
@@ -41,9 +46,7 @@ app_init :: proc(app: ^AppState, config: GameConfig, allocator: runtime.Allocato
 		if session, loaded := debug_session_init(allocator, config).?; loaded {
 			fmt.printfln("Loaded a game session from snapshot")
 			app_begin_session(app, config, session)
-			app.overlay = PauseMenuState {
-				selected = FIRST_MENU_ROW,
-			}
+			app.overlay = PauseMenuState{}
 			return
 		}
 	}
@@ -114,6 +117,42 @@ app_reload_config :: proc(
 	return candidate
 }
 
+app_on_focus_lost :: proc(app: ^AppState) {
+	if settings, ok := &app.overlay.(SettingsMenuState); ok {
+		settings.grab_offset = nil
+	}
+
+	#partial switch &scene in app.scene {
+	case WaveMenu(Difficulty):
+		scene.pick_elapsed = nil
+	case PlayingScreen, WaveMenu(ModifierKind):
+		if app.overlay == nil do app.overlay = PauseMenuState{}
+	}
+}
+
+@(private = "file")
+app_open_difficulty :: proc(app: ^AppState, menu: WaveMenu(Difficulty)) {
+	if _, paused := app.overlay.(PauseMenuState); paused {
+		app.overlay = RestartState {
+			paused_scene = app.scene,
+		}
+	}
+	app.scene = menu
+}
+
+@(private = "file")
+app_return_to_menu :: proc(app: ^AppState, allocator: runtime.Allocator) {
+	if restart, ok := app.overlay.(RestartState); ok {
+		app.scene = restart.paused_scene
+		app.overlay = PauseMenuState{}
+	} else {
+		free_all(allocator)
+		app.session = {}
+		app.overlay = nil
+		app.scene = menu_title_init()
+	}
+}
+
 AppFrameResult :: enum {
 	KeepRunning,
 	Quit,
@@ -136,9 +175,7 @@ app_frame :: proc(
 		case .ChooseModifier:
 			app.scene = wave_modifier_init(config, len(session.modifier_picks), session.lives)
 		case .Pause:
-			app.overlay = PauseMenuState {
-				selected = FIRST_MENU_ROW,
-			}
+			app.overlay = PauseMenuState{}
 		case .GameOver:
 			app.scene = GameOverMenuState {
 				selected = FIRST_MENU_ROW,
@@ -161,14 +198,12 @@ app_frame :: proc(
 				title.selected = FIRST_MENU_ROW
 				app.overlay = nil
 			} else {
-				app.overlay = PauseMenuState {
-					selected = FIRST_MENU_ROW,
-				}
+				app.overlay = PauseMenuState{}
 			}
 		}
 		audio_set_settings(audio, audio_settings, config.sounds)
 		return .KeepRunning
-	case nil:
+	case RestartState, nil:
 	}
 
 	switch &scene in app.scene {
@@ -181,11 +216,13 @@ app_frame :: proc(
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
 		wave_menu_draw_cards(config, scene)
 		if picked {
+			free_all(allocator)
+			app.overlay = nil
 			run := game_init(allocator, config, choice)
 			run.tutorial_timer = TUTORIAL_DURATION
 			app_begin_session(app, config, run)
 		} else if escape {
-			app.scene = menu_title_init()
+			app_return_to_menu(app, allocator)
 		}
 
 	case WaveMenu(ModifierKind):
@@ -205,9 +242,7 @@ app_frame :: proc(
 			wave_next(config, session, choice)
 			app.scene = PlayingScreen{}
 		} else if escape {
-			app.overlay = PauseMenuState {
-				selected = FIRST_MENU_ROW,
-			}
+			app.overlay = PauseMenuState{}
 		}
 
 	case GameOverMenuState:
@@ -264,15 +299,10 @@ app_menu_action :: proc(
 	case .NoAction, .SaveRun:
 	case .Continue:
 		app.overlay = nil
-	case .NewRun, .MainMenu:
-		free_all(allocator)
-		app.session = {}
-		app.overlay = nil
-		if action == .NewRun {
-			app.scene = wave_menu_init(config)
-		} else {
-			app.scene = menu_title_init()
-		}
+	case .NewRun:
+		app_open_difficulty(app, wave_menu_init(config))
+	case .MainMenu:
+		app_return_to_menu(app, allocator)
 	case .Settings:
 		app.overlay = SettingsMenuState{}
 	case .Quit:
