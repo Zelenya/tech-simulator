@@ -1,17 +1,13 @@
 package game_tests
 
 @(require) import game "../src"
-@(require) import "core:os"
 @(require) import "core:reflect"
 @(require) import "core:testing"
 
 when ODIN_DEBUG {
 	@(test)
 	snapshot_decode_example :: proc(t: ^testing.T) {
-		data, data_err := os.read_entire_file("dev/run.json.example", context.temp_allocator)
-		assert(data_err == nil, "Could not read snapshot example")
-
-		snapshot, snapshot_err := game.snapshot_decode(data)
+		snapshot, snapshot_err := game.snapshot_decode(#load("../dev/run.json.example"))
 		assert(snapshot_err == nil, "Snapshot decoding failed")
 		defer delete(snapshot.modifier_picks)
 

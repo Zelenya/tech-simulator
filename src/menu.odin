@@ -13,6 +13,7 @@ MenuAction :: enum {
 	Continue,
 	NewRun,
 	Settings,
+	MainMenu,
 	Quit,
 	SaveRun,
 }
@@ -45,7 +46,11 @@ menu_title :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
 	HEADING :: "Job Hunt Simulator"
 	TITLE_SCALE :: 1.5
 
-	buttons := [?]MenuButton{{"start", .NewRun}, SETTINGS_BUTTON, QUIT_BUTTON}
+	when ODIN_OS == .JS {
+		buttons := [?]MenuButton{{"start", .NewRun}, SETTINGS_BUTTON}
+	} else {
+		buttons := [?]MenuButton{{"start", .NewRun}, SETTINGS_BUTTON, QUIT_BUTTON}
+	}
 	title := fonts.by_kind[.H1]
 	text_size := title.size * TITLE_SCALE
 	heading_size := k2.measure_text(HEADING, text_size, title.font)
@@ -141,7 +146,7 @@ menu_pause :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
 		{"back to work", .Continue},
 		{"restart", .NewRun},
 		SETTINGS_BUTTON,
-		QUIT_BUTTON,
+		MenuButton{"main menu", .MainMenu} if ODIN_OS == .JS else QUIT_BUTTON,
 	}
 	font := fonts.by_kind[.H1].font
 	content := window_draw_dialog("coffee break", DIALOG, font)
@@ -177,7 +182,7 @@ menu_gameover :: proc(
 	APPLY_BUTTON_SIZE :: k2.Vec2{180, 50}
 
 	APPLY_AGAIN :: MenuButton{"apply again", .NewRun}
-	when ODIN_DEBUG {
+	when DESKTOP_DEBUG {
 		HISTORY_ROW :: MenuRowIndex(1)
 		HISTORY_BUTTON_WIDTH :: 232
 		buttons := [?]MenuButton{APPLY_AGAIN, {"save to history", .SaveRun}}
@@ -208,7 +213,7 @@ menu_gameover :: proc(
 	footer := k2.rect_cut_bottom(&content, APPLY_BUTTON_SIZE.y, 0)
 	rows: [len(buttons)]k2.Rect
 	rows[FIRST_MENU_ROW] = k2.rect_cut_right(&footer, min(APPLY_BUTTON_SIZE.x, footer.w / 2), 0)
-	when ODIN_DEBUG {
+	when DESKTOP_DEBUG {
 		history_width := min(HISTORY_BUTTON_WIDTH, footer.w - WINDOW_PADDING)
 		rows[HISTORY_ROW] = k2.rect_cut_left(&footer, history_width, 0)
 		if k2.key_went_down(.Left) && !run_saved do selection^ = HISTORY_ROW

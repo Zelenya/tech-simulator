@@ -5,12 +5,19 @@ import k2 "../karl2d"
 WINDOW_WIDTH :: 1280
 WINDOW_HEIGHT :: 720
 
-// TODO: Should I have those in consts/vars?
 game_screen_size :: proc() -> k2.Vec2 {
+	when ODIN_OS == .JS do return {WINDOW_WIDTH, WINDOW_HEIGHT}
 	return k2.get_screen_size() / k2.get_window_scale()
 }
 
 game_camera :: proc(target: k2.Vec2 = {}) -> k2.Camera {
+	when ODIN_OS == .JS {
+		// Keep gameplay coordinates stable when the browser or iframe resizes.
+		screen := k2.get_screen_size()
+		scale := screen / game_screen_size()
+		zoom := min(scale.x, scale.y)
+		return {target = target, offset = (screen - game_screen_size() * zoom) / 2, zoom = zoom}
+	}
 	return k2.Camera{target = target, offset = {}, rotation = 0, zoom = k2.get_window_scale()}
 }
 

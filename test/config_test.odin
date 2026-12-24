@@ -2,23 +2,42 @@ package game_tests
 
 import game "../src"
 import "core:encoding/json"
-import "core:os"
+import "core:fmt"
 import "core:testing"
 
 @(test)
 game_config_json_has_expected_shape :: proc(t: ^testing.T) {
-	_ = t
-	config_path, path_err := game.asset_path_required("config/game.json", "game config")
-	assert(path_err == nil)
-	data, os_err := os.read_entire_file(config_path, context.temp_allocator)
-	assert(os_err == nil)
+	_, err := game.game_config_read_raw()
+	testing.expectf(t, err == nil, "%v", err)
+}
 
-	value: json.Value
-	json_err := json.unmarshal(data, &value, allocator = context.temp_allocator)
-	assert(json_err == nil)
+@(test)
+game_config_referenced_assets_exist :: proc(t: ^testing.T) {
+	raw, err := game.game_config_read_raw()
+	if !testing.expectf(t, err == nil, "%v", err) do return
 
-	_, ok := game.config_validate_shape(value, type_info_of(game.GameConfigRaw), "game-config")
-	assert(ok)
+	check :: proc(t: ^testing.T, $directory: string, name, extension: string) {
+		filename := fmt.tprintf("%s.%s", name, extension)
+		data, err := game.asset_bytes(directory, filename)
+		if !testing.expectf(t, err == nil, "%v", err) do return
+		testing.expectf(t, len(data) > 0, "Empty asset %s/%s", directory, filename)
+	}
+
+	for font in raw.fonts do check(t, "fonts", font.font, "ttf")
+	for sound in raw.sounds do check(t, "sounds", sound.sound, "wav")
+	for piece in raw.background do check(t, "sprites", piece.sprite, "png")
+	for difficulty in raw.difficulties do check(t, "sprites", difficulty.sprite, "png")
+	for item in raw.items do check(t, "sprites", item.sprite, "png")
+	for modifier in raw.modifiers do check(t, "sprites", modifier.sprite, "png")
+	check(t, "sprites", raw.cards.sprite, "png")
+	check(t, "sprites", raw.hud.lives_sprite, "png")
+	check(t, "sprites", raw.player.sprite, "png")
+}
+
+@(test)
+missing_asset_returns_an_error :: proc(t: ^testing.T) {
+	data, err := game.asset_bytes("sprites", "missing-sprite.png")
+	testing.expect(t, err != nil && len(data) == 0)
 }
 
 ConfigShapeTest :: struct {

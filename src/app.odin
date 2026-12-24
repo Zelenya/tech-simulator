@@ -4,7 +4,6 @@ import k2 "../karl2d"
 import "base:runtime"
 import "core:fmt"
 import "core:math/rand"
-@(require) import "core:os"
 
 AppState :: struct {
 	scene:      Scene,
@@ -38,7 +37,7 @@ Overlay :: union {
 }
 
 app_init :: proc(app: ^AppState, config: GameConfig, allocator: runtime.Allocator) {
-	when ODIN_DEBUG {
+	when DESKTOP_DEBUG {
 		if session, loaded := debug_session_init(allocator, config).?; loaded {
 			fmt.printfln("Loaded a game session from snapshot")
 			app_begin_session(app, config, session)
@@ -213,7 +212,7 @@ app_frame :: proc(
 	case GameOverMenuState:
 		effects_hearts_draw(config.hud, session.lives, session.effects.heart_timers)
 		action := menu_gameover(config.fonts, &scene.selected, session.score, scene.saved)
-		when ODIN_DEBUG {
+		when DESKTOP_DEBUG {
 			if action == .SaveRun && !scene.saved {
 				snapshot := game_snapshot_from_session(session^)
 				if err := snapshot_save_history(snapshot); err != nil {
@@ -264,11 +263,15 @@ app_menu_action :: proc(
 	case .NoAction, .SaveRun:
 	case .Continue:
 		app.overlay = nil
-	case .NewRun:
+	case .NewRun, .MainMenu:
 		free_all(allocator)
 		app.session = {}
 		app.overlay = nil
-		app.scene = wave_menu_init(config.cards, config.difficulties)
+		if action == .NewRun {
+			app.scene = wave_menu_init(config.cards, config.difficulties)
+		} else {
+			app.scene = menu_title_init()
+		}
 	case .Settings:
 		app.overlay = SettingsMenuState{}
 	case .Quit:
@@ -277,13 +280,14 @@ app_menu_action :: proc(
 	return .KeepRunning
 }
 
-when ODIN_DEBUG {
+when DESKTOP_DEBUG {
 	debug_session_init :: proc(
 		allocator: runtime.Allocator,
 		config: GameConfig,
 	) -> Maybe(Session) {
-		if !os.is_file(DEV_SNAPSHOT_PATH) do return nil
-		snapshot, snapshot_err := snapshot_load(DEV_SNAPSHOT_PATH)
+		path := dev_path(DEV_SNAPSHOT_PATH)
+		if !dev_file_exists(path) do return nil
+		snapshot, snapshot_err := snapshot_load(path)
 		if snapshot_err != nil {
 			fmt.eprintln(snapshot_err)
 			return nil

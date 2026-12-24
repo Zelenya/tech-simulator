@@ -1,10 +1,20 @@
 #!/bin/bash
-set -e
+set -eu
+cd "$(dirname "$0")"
 
-GAME_PATH=""
-KARL2D_PATH="./karl2d"
-OUT="./bin/desktop/cvcatcher"
+OUT=bin/desktop/cvcatcher
+mkdir -p bin/desktop
 
-mkdir -p "$(dirname "$OUT")"
-odin build ./src -out:$OUT -debug -vet
-$OUT
+case "${1:-run}" in
+  run)
+    odin build src -out:"$OUT" -debug -vet
+    exec "$OUT"
+    ;;
+  release)
+    odin build src -out:"${OUT}-release" -o:speed -vet
+    ;;
+  *)
+    echo "Usage: $0 [run|release] (for web, use ./build_web.sh)" >&2
+    exit 1
+    ;;
+esac

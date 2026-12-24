@@ -5,8 +5,6 @@ import "base:runtime"
 import "core:encoding/json"
 import "core:fmt"
 import "core:math"
-import "core:os"
-import "core:path/filepath"
 import "core:reflect"
 import "core:strings"
 import "core:time"
@@ -301,30 +299,26 @@ game_config_load :: proc(gpa: runtime.Allocator) -> ^ConfigSnapshot {
 	snapshot := game_config_snapshot_create(gpa)
 	config_allocator := runtime.arena_allocator(&snapshot.arena)
 
-	path, path_err := asset_path_required("config/game.json", "game config")
-	if path_err != nil do panic("Failed to load game config")
+	updated_at, time_err := game_config_write_time()
+	if message, failed := time_err.?; failed do panic(message)
 
-	updated_at, time_err := os.last_write_time_by_name(path)
-	if time_err != nil {
-		fmt.eprintfln("Failed to read config write time '%v': %v", path, os.error_string(time_err))
-		panic("Failed to load game config")
-	}
+	raw, read_err := game_config_read_raw()
+	if message, failed := read_err.?; failed do panic(message)
 
-	raw, maybe_error := game_config_read_raw(path)
-	if message, failed := maybe_error.?; failed {
-		fmt.eprintln(message)
-		panic("Failed to load game config")
-	}
+	config, parse_err := parse_game_config(config_allocator, raw, updated_at)
+	if message, failed := parse_err.?; failed do panic(message)
 
-	new_config, parse_error := parse_game_config(config_allocator, raw, updated_at)
-	if message, failed := parse_error.?; failed {
-		fmt.eprintln(message)
-		panic("Failed to load game config")
-	} else {
-		snapshot.value = new_config
-	}
-
+	snapshot.value = config
 	return snapshot
+}
+
+@(private = "file")
+game_config_write_time :: proc() -> (time.Time, Maybe(string)) {
+	when DESKTOP_DEBUG {
+		return config_write_time()
+	} else {
+		return {}, nil
+	}
 }
 
 ConfigReloadStatus :: enum {
@@ -339,12 +333,9 @@ game_config_reload :: proc(
 	candidate: ^ConfigSnapshot,
 	status: ConfigReloadStatus,
 ) {
-	path, path_err := asset_path_required("config/game.json", "game config")
-	if path_err != nil do panic("Failed to load game config")
-
-	last_write_at, time_err := os.last_write_time_by_name(path)
-	if time_err != nil {
-		fmt.eprintfln("Failed to read config write time '%v': %v", path, os.error_string(time_err))
+	last_write_at, err := game_config_write_time()
+	if message, failed := err.?; failed {
+		fmt.eprintln(message)
 		return nil, .Rejected
 	}
 
@@ -355,7 +346,7 @@ game_config_reload :: proc(
 	// Record this before attempting the read (not to retry the same broken edit on every frame)
 	current.value.attempted_at = last_write_at
 
-	raw, maybe_error := game_config_read_raw(path)
+	raw, maybe_error := game_config_read_raw()
 	if message, failed := maybe_error.?; failed {
 		fmt.eprintln(message)
 		return nil, .Rejected
@@ -377,18 +368,9 @@ game_config_reload :: proc(
 	return candidate, .ReadyToReload
 }
 
-@(private = "file")
-game_config_read_raw :: proc(path: string) -> (raw: GameConfigRaw, err: Maybe(string)) {
-	data, os_err := os.read_entire_file(path, context.temp_allocator)
-	if os_err != nil {
-		return {}, fmt.tprintf("Failed to read required config '%v': %v", path, os.error_string(os_err))
-	}
+game_config_read_raw :: proc() -> (raw: GameConfigRaw, err: Maybe(string)) {
+	data := asset_bytes("config", "game.json") or_return
 
-	return game_config_decode_raw(data)
-}
-
-@(private = "file")
-game_config_decode_raw :: proc(data: []byte) -> (raw: GameConfigRaw, err: Maybe(string)) {
 	// I don't want to miss and zero-init any config value, so I'd rather double decode.
 	// This validates basic shape (object/slices/required fields), the second unmarshalling checks the primitive types
 	config_json: json.Value
@@ -1118,48 +1100,53 @@ parse_waves_config :: proc(
 	return local_config, nil
 }
 
-load_font_from :: proc(font_name: string, size: f32) -> (font: k2.Font, err: Maybe(string)) {
-	// TODO: This won't work from the bin (or any non root dir)
-	path := asset_path_required(
-		strings.concatenate({"fonts/", font_name, ".ttf"}, context.temp_allocator),
-		font_name,
-	) or_return
+// Asset names come from JSON, so embed whole directories and look up files by name.
+// In debug builds, returned bytes use the temporary allocator
+asset_bytes :: proc($directory: string, name: string) -> (data: []byte, err: Maybe(string)) {
+	when DESKTOP_DEBUG {
+		return read_asset_file(directory, name)
+	} else {
+		for file in #load_directory("../assets/" + directory) {
+			if file.name == name do return file.data, nil
+		}
+		return nil, fmt.tprintf("Missing embedded asset '%s/%s'", directory, name)
+	}
+}
 
-	font = k2.load_static_font_from_file(path, size)
-	if font == k2.FONT_NONE do return {}, fmt.tprintf("Failed to load font '%v'", path)
+load_font_from :: proc(font_name: string, size: f32) -> (font: k2.Font, err: Maybe(string)) {
+	name := fmt.tprintf("%s.ttf", font_name)
+	data := asset_bytes("fonts", name) or_return
+	font = k2.load_static_font_from_bytes(data, size)
+	if font == k2.FONT_NONE do return {}, fmt.tprintf("Failed to load font '%v'", name)
 	return font, nil
 }
 
 load_sound_from :: proc(sound_name: string) -> (sound: k2.Sound, err: Maybe(string)) {
-	// TODO: This won't work from the bin (or any non root dir)
-	path := asset_path_required(
-		strings.concatenate({"sounds/", sound_name, ".wav"}, context.temp_allocator),
-		sound_name,
-	) or_return
-	sound = k2.load_sound_from_file(path)
-	if sound == k2.SOUND_NONE do return {}, fmt.tprintf("Failed to load sound '%v'", path)
+	name := fmt.tprintf("%s.wav", sound_name)
+	data := asset_bytes("sounds", name) or_return
+	sound = k2.load_sound_from_bytes(data)
+	if sound == k2.SOUND_NONE do return {}, fmt.tprintf("Failed to load sound '%v'", name)
 	return sound, nil
 }
 
-load_music_from :: proc(music_name: string) -> (stream: k2.Audio_Stream, err: Maybe(string)) {
-	path := asset_path_required(
-		strings.concatenate({"music/", music_name, ".ogg"}, context.temp_allocator),
-		music_name,
-	) or_return
-	stream = k2.load_audio_stream_from_file(path)
-	if stream == k2.AUDIO_STREAM_NONE do return {}, fmt.tprintf("Failed to load music '%v'", path)
+load_music_from :: proc($music_name: string) -> (stream: k2.Audio_Stream, err: Maybe(string)) {
+	// Streams retain their source, so never hand them a temporary file buffer
+	PATH :: "assets/music/" + music_name + ".ogg"
+	when DESKTOP_DEBUG {
+		stream = k2.load_audio_stream_from_file(dev_path(PATH))
+	} else {
+		stream = k2.load_audio_stream_from_bytes(#load("../" + PATH))
+	}
+	if stream == k2.AUDIO_STREAM_NONE do return {}, fmt.tprintf("Failed to load music '%v'", PATH)
 	return stream, nil
 }
 
 load_texture_from :: proc(sprite_name: string) -> (texture: k2.Texture, err: Maybe(string)) {
-	// TODO: This won't work from the bin (or any non root dir)
-	path := asset_path_required(
-		strings.concatenate({"sprites/", sprite_name, ".png"}, context.temp_allocator),
-		sprite_name,
-	) or_return
-	texture = k2.load_texture_from_file(path)
+	name := fmt.tprintf("%s.png", sprite_name)
+	data := asset_bytes("sprites", name) or_return
+	texture = k2.load_texture_from_bytes(data)
 	if texture.width <= 0 || texture.height <= 0 {
-		return {}, fmt.tprintf("Invalid texture config: failed to load sprite '%v' from %v (w: %v, h: %v)", sprite_name, path, texture.width, texture.height)
+		return {}, fmt.tprintf("Invalid texture config: failed to load sprite '%v' (w: %v, h: %v)", name, texture.width, texture.height)
 	}
 	return texture, nil
 }
@@ -1304,24 +1291,6 @@ font_kind_from_string :: proc(raw: string) -> Maybe(FontKind) {
 		return .CardBody
 	}
 	return nil
-}
-
-asset_path_required :: proc(
-	relative: string,
-	label: string,
-) -> (
-	path: string,
-	err: Maybe(string),
-) {
-	joined, join_err := filepath.join({"assets", relative}, context.temp_allocator)
-	if join_err != nil {
-		return "", "Failed to allocate asset path"
-	}
-	path = joined
-
-	if os.is_file(path) do return path, nil
-
-	return "", fmt.tprintf("Failed to find asset '%v': %v", label, path)
 }
 
 destroy_background_config :: proc(config: ^BackgroundConfig) {

@@ -1,3 +1,4 @@
+#+build !js
 package game
 
 @(require) import "core:encoding/json"
@@ -5,7 +6,33 @@ package game
 @(require) import "core:os"
 @(require) import "core:time"
 
-when ODIN_DEBUG {
+when DESKTOP_DEBUG {
+	dev_file_exists :: os.is_file
+
+	// Debug builds follow the checkout they were built from, even when launched elsewhere
+	dev_path :: proc(relative: string) -> string {
+		path, err := os.join_path({os.dir(#file), "..", relative}, context.temp_allocator)
+		if err != nil do panic("Failed to allocate development path")
+		return path
+	}
+
+	read_asset_file :: proc(directory, name: string) -> ([]byte, Maybe(string)) {
+		path := dev_path(fmt.tprintf("assets/%s/%s", directory, name))
+		data, err := os.read_entire_file(path, context.temp_allocator)
+		if err != nil {
+			return nil, fmt.tprintf("Failed to read asset '%s': %v", path, os.error_string(err))
+		}
+		return data, nil
+	}
+
+	config_write_time :: proc() -> (time.Time, Maybe(string)) {
+		path := dev_path("assets/config/game.json")
+		stamp, err := os.last_write_time_by_name(path)
+		if err != nil {
+			return {}, fmt.tprintf("Failed to read config write time '%s': %v", path, os.error_string(err))
+		}
+		return stamp, nil
+	}
 
 	Snapshot :: struct {
 		difficulty:      Difficulty,
@@ -132,8 +159,8 @@ when ODIN_DEBUG {
 		if data_err != nil do return data_err
 		defer delete(data)
 
-		if dir_err := os.make_directory_all(DEV_HISTORY_DIRECTORY);
-		   dir_err != nil && !os.is_dir(DEV_HISTORY_DIRECTORY) {
+		directory := dev_path(DEV_HISTORY_DIRECTORY)
+		if dir_err := os.make_directory_all(directory); dir_err != nil && !os.is_dir(directory) {
 			return fmt.tprintf("Failed to create history directory: %v", os.error_string(dir_err))
 		}
 
@@ -142,7 +169,7 @@ when ODIN_DEBUG {
 		hour, minute, second, nanosecond := time.precise_clock(now)
 		path := fmt.tprintf(
 			"%s/%04d-%02d-%02dT%02d-%02d-%02d.%09dZ.json",
-			DEV_HISTORY_DIRECTORY,
+			directory,
 			year,
 			int(month),
 			day,

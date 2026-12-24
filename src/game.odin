@@ -124,7 +124,7 @@ game_init :: proc(
 	return session
 }
 
-when ODIN_DEBUG {
+when DESKTOP_DEBUG {
 	game_session_from_snapshot :: proc(
 		allocator: runtime.Allocator,
 		config: GameConfig,
