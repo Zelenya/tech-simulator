@@ -194,6 +194,7 @@ app_frame :: proc(
 			append(&session.modifier_picks, ModifierKind.Continue)
 			game_session_rebuild(config, session)
 			session.wave_timer = 0
+			session.ai_deferred = false
 			app.scene = PlayingScreen{}
 			return .KeepRunning
 		}

@@ -56,6 +56,9 @@ wave_modifier_init :: proc(config: GameConfig, wave: int, lives: i8) -> WaveMenu
 	menu: WaveMenu(ModifierKind)
 	for option in modifiers_pick(config, wave, lives) {
 		def := config.modifiers.by_kind[option]
+		if option == .GiveUp && lives == 1 {
+			def.description = config.modifiers.give_up_one_heart_description
+		}
 		append(
 			&menu.cards,
 			WaveMenuCard(ModifierKind) {

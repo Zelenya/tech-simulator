@@ -145,6 +145,8 @@
     "spray_and_pray_score_base_divisor": 2,
     "blind_application_hidden_ratio": 0.4,
     "give_up_timer": 20,
+    "give_up_one_heart_timer": 35,
+    "continue_timer": 20,
     "recruiter_spawn_timer": 30,
     "recruiter_spawn_rate": 1
   },
@@ -244,12 +246,6 @@
       "title": "Blind Application",
       "description": "All jobs look the same at first, they uncover partway down",
       "sprite": "effects-blind-application"
-    },
-    {
-      "kind": "give-up",
-      "title": "Give Up",
-      "description": "Catches and misses cost no lives, but you lose a life every 20 seconds",
-      "sprite": "effects-farmer"
     },
     {
       "kind": "recruiter-spam",
@@ -436,7 +432,7 @@
     {
       "spawn_multiplier": 0.8,
       "speed_multiplier": 1.1,
-      "duration": 20,
+      "duration": 25,
       "modifiers": [
         "add-pet-project",
         "ask-for-referral",
@@ -448,7 +444,7 @@
     {
       "spawn_multiplier": 0.8,
       "speed_multiplier": 1.1,
-      "duration": 20,
+      "duration": 30,
       "modifiers": [
         "burnout",
         "leetcode-grind",
@@ -460,7 +456,7 @@
     {
       "spawn_multiplier": 0.8,
       "speed_multiplier": 1.1,
-      "duration": 20,
+      "duration": 30,
       "modifiers": [
         "automate-pipeline",
         "blind-application",
@@ -472,7 +468,7 @@
     {
       "spawn_multiplier": 0.8,
       "speed_multiplier": 1.1,
-      "duration": 20,
+      "duration": 30,
       "modifiers": ["ai-mode", "continue"]
     },
     {

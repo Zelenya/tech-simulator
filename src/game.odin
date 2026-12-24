@@ -91,8 +91,9 @@ Session :: struct {
 	score:          u32,
 	// just in case we go below 0
 	lives:          i8,
-	wave_timer:     f32,
-	elapsed_time:   f32,
+	wave_timer:     f64,
+	ai_deferred:    bool,
+	elapsed_time:   f64,
 	tutorial_timer: f32,
 }
 
@@ -144,12 +145,12 @@ when DESKTOP_DEBUG {
 		append(&session.modifier_picks, ..snapshot.modifier_picks)
 		session.score = snapshot.score
 		session.lives = snapshot.lives
-		session.elapsed_time = snapshot.elapsed_seconds
+		session.elapsed_time = f64(snapshot.elapsed_seconds)
 		game_session_rebuild(config, &session)
 		// Note: This is different from "normal" hot reload, but might want to unify later
 		session.item_pool.spawn_cooldown = f64(session.rules.item_spawn_interval)
 		for modifier in snapshot.modifier_picks {
-			modifier_runtime_init(&session.modifiers, modifier)
+			modifier_runtime_init(&session.modifiers, modifier, session.lives)
 		}
 
 		return session, nil
@@ -162,7 +163,7 @@ when DESKTOP_DEBUG {
 			modifier_picks = session.modifier_picks[:],
 			score = session.score,
 			lives = session.lives,
-			elapsed_seconds = session.elapsed_time,
+			elapsed_seconds = f32(session.elapsed_time),
 		}
 	}
 }
@@ -180,30 +181,41 @@ GameUpdateResult :: enum {
 	GameOver,
 }
 
-game_update :: proc(config: GameConfig, session: ^Session, dt: f32) -> GameUpdateResult {
+game_update :: proc(config: GameConfig, session: ^Session, frame_time: f32) -> GameUpdateResult {
 	screen := game_screen_size()
 
 	if k2.key_went_down(.Escape) do return .Pause
 
-	dt := dt // shrug (just need to align this with the end of the wave)
-	wave := len(session.modifier_picks)
-	wave_ended := false
-	if !session.rules.final_mode && wave < len(config.waves) - 1 {
-		remaining := config.waves[wave].duration - session.wave_timer
-		if dt >= remaining {
-			dt = max(0, remaining)
-			wave_ended = true
-		}
+	// A long frame can cross both the last heart and the next card
+	active := max(0, f64(frame_time))
+	until_loss, interval, giving_up := modifier_give_up_clock(
+		session.modifiers,
+		config.modifier_effects,
+	)
+	if giving_up && session.lives > 0 {
+		active = min(active, until_loss + f64(session.lives - 1) * interval)
 	}
-	session.wave_timer += dt
-	session.elapsed_time += dt
+
+	// Only timed waves can end. AI Mode is endless :)
+	wave := len(session.modifier_picks)
+	timed := !session.rules.final_mode && wave + 1 < len(config.waves)
+	duration := config.waves[wave].duration
+	if session.ai_deferred do duration = config.modifier_effects.continue_timer
+
+	remaining := max(0, f64(duration) - session.wave_timer)
+	wave_ended := timed && active >= remaining
+	if wave_ended do active = remaining
+
+	session.wave_timer += active
+	session.elapsed_time += active
+	dt := f32(active)
 	session.tutorial_timer = max(0, session.tutorial_timer - dt)
 
 	lives_before := session.lives
-	if !wave_ended do game_update_field(config, session, screen, dt)
-	modifier_system_update(config.modifier_effects, &session.modifiers, dt)
+	if dt > 0 do game_update_field(config, session, screen, dt)
+	modifier_system_update(config.modifier_effects, &session.modifiers, active)
 	game_process_modifier_actions(config, session, screen.x)
-	if !wave_ended do effects_update(config, session.player, &session.effects, dt)
+	if dt > 0 do effects_update(config, session.player, &session.effects, dt)
 	if session.lives != lives_before {
 		effects_on_lives_changed(&session.effects, lives_before, session.lives)
 	}
@@ -244,7 +256,7 @@ game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2
 
 		session.score += u32(result.score_delta)
 		if get_combo_multiplier(result.combo_after) > get_combo_multiplier(session.combo) {
-			effects_on_combo_tier_up(&session.effects, config.sounds, session.elapsed_time)
+			effects_on_combo_tier_up(&session.effects, config.sounds, f32(session.elapsed_time))
 		}
 		session.combo = result.combo_after
 		session.lives += result.lives_delta
@@ -394,7 +406,7 @@ game_draw :: proc(config: GameConfig, background: BackgroundLayout, session: Ses
 	margin := config.hud.margin
 
 	game_background_draw(config, background, session.tutorial_timer)
-	ripple_left := max(0, session.effects.combo_ripple_until - session.elapsed_time)
+	ripple_left := max(0, session.effects.combo_ripple_until - f32(session.elapsed_time))
 	combo_bar_draw(screen.x, margin, hud_font, session.combo, ripple_left)
 	effects_draw_floor(session.effects)
 	if session.rules.final_mode {
@@ -438,8 +450,7 @@ game_give_up_timer_draw :: proc(
 ) {
 	if lives <= 0 do return
 
-	interval := config.modifier_effects.give_up_timer
-	remaining, active := modifier_give_up_time_left(modifiers, interval).?
+	remaining, interval, active := modifier_give_up_clock(modifiers, config.modifier_effects)
 	if !active do return
 
 	hud := config.hud
@@ -448,7 +459,7 @@ game_give_up_timer_draw :: proc(
 	// Skip the trailing gap so the Give Up bar ends at the last heart
 	track := k2.Rect{left, hud.margin + hud.lives_height + 6, span - hud.lives_gap, 8}
 	fill := window_draw_bevel(track, RECESSED_BEVEL)
-	fill.w = math.ceil(fill.w * remaining / interval)
+	fill.w = math.ceil(fill.w * f32(remaining / interval))
 	k2.draw_rect(fill, k2.DARK_RED if remaining <= 5 else INDIGO)
 }
 

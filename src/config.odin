@@ -190,12 +190,15 @@ ModifierEffectsTuningConfig :: struct {
 	spray_and_pray_score_base_divisor:      f32,
 	blind_application_hidden_ratio:         f32,
 	give_up_timer:                          f32,
+	give_up_one_heart_timer:                f32,
+	continue_timer:                         f32,
 	recruiter_spawn_timer:                  f32,
 	recruiter_spawn_rate:                   f32,
 }
 
 ModifiersConfig :: struct {
-	by_kind: map[ModifierKind]ModifierConfig,
+	by_kind:                       map[ModifierKind]ModifierConfig,
+	give_up_one_heart_description: string,
 }
 
 ModifierConfigData :: struct($Kind, $Sprite: typeid) {
@@ -492,7 +495,7 @@ parse_game_config :: proc(
 	config.difficulties, err = parse_difficulties_config(allocator, raw.difficulties)
 	if err != nil do return config, err
 	config.hud = parse_hud_config(raw.hud) or_return
-	config.modifiers, err = parse_modifiers_config(allocator, raw.modifiers)
+	config.modifiers, err = parse_modifiers_config(allocator, raw.modifiers, raw.modifier_effects)
 	if err != nil do return config, err
 	config.player = parse_player_config(raw.player) or_return
 	config.waves = parse_waves_config(allocator, raw.waves, config.modifiers) or_return
@@ -670,8 +673,7 @@ parse_difficulty :: proc(
 		)
 	}
 
-	sprite := load_texture_from(difficulty.sprite) or_return
-	k2.set_texture_filter(sprite, .Point)
+	sprite := load_card_sprite(difficulty.sprite) or_return
 	label := strings.clone(difficulty.label, allocator)
 	configs[kind] = DifficultyConfig {
 		kind           = kind,
@@ -793,6 +795,13 @@ parse_modifier_effects_config :: proc(
 	config: ModifierEffectsConfig,
 	err: Maybe(string),
 ) {
+	if !(raw.give_up_one_heart_timer > 0 && raw.give_up_one_heart_timer <= max(f32)) {
+		return {},
+			"Invalid modifier effects config: give_up_one_heart_timer must be positive and finite"
+	}
+	if !(raw.continue_timer > 0 && raw.continue_timer <= max(f32)) {
+		return {}, "Invalid modifier effects config: continue_timer must be positive and finite"
+	}
 	if raw.spray_and_pray_score_base_divisor == 0 {
 		return {},
 			"Invalid modifier effects config: spray_and_pray_score_base_divisor must be greater than zero"
@@ -845,6 +854,8 @@ parse_modifier_effects_config :: proc(
 			spray_and_pray_score_base_divisor = raw.spray_and_pray_score_base_divisor,
 			blind_application_hidden_ratio = raw.blind_application_hidden_ratio,
 			give_up_timer = raw.give_up_timer,
+			give_up_one_heart_timer = raw.give_up_one_heart_timer,
+			continue_timer = raw.continue_timer,
 			recruiter_spawn_rate = raw.recruiter_spawn_rate,
 			recruiter_spawn_timer = raw.recruiter_spawn_timer,
 		},
@@ -877,6 +888,7 @@ parse_modifier_effect_item :: proc(
 parse_modifiers_config :: proc(
 	allocator: runtime.Allocator,
 	raw: []ModifierConfigRaw,
+	effects: ModifierEffectsConfigRaw,
 ) -> (
 	config: ModifiersConfig,
 	err: Maybe(string),
@@ -885,22 +897,37 @@ parse_modifiers_config :: proc(
 		return {}, "Invalid modifiers config: modifiers must be non-empty"
 	}
 
-	by_kind := make(map[ModifierKind]ModifierConfig, allocator)
-	config.by_kind = by_kind
+	config.by_kind = make(map[ModifierKind]ModifierConfig, allocator)
+	config.by_kind[.GiveUp] = ModifierConfig {
+		kind        = .GiveUp,
+		title       = "Give Up",
+		sprite      = load_card_sprite("effects-farmer") or_return,
+		description = fmt.aprintf(
+			"No item damage. Lose a heart every %gs.",
+			effects.give_up_timer,
+			allocator = allocator,
+		),
+	}
+	config.give_up_one_heart_description = fmt.aprintf(
+		"No item damage. Your last heart runs out in %gs.",
+		effects.give_up_one_heart_timer,
+		allocator = allocator,
+	)
+
 	for modifier in raw {
 		def, parse_err := parse_modifier_def(allocator, modifier)
 		if parse_err != nil do return config, parse_err
-		if def.kind in by_kind {
+		if def.kind in config.by_kind {
 			k2.destroy_texture(def.sprite)
 			return config, fmt.tprintf(
 				"Invalid modifier config: duplicate modifier kind '%v'",
 				modifier.kind,
 			)
 		}
-		map_insert(&by_kind, def.kind, def)
+		config.by_kind[def.kind] = def
 	}
 
-	return ModifiersConfig{by_kind = by_kind}, nil
+	return config, nil
 }
 
 parse_modifier_def :: proc(
@@ -915,14 +942,11 @@ parse_modifier_def :: proc(
 		return {}, fmt.tprintf("Invalid modifier config: unknown modifier kind '%v'", raw.kind)
 	}
 
-	sprite := load_texture_from(raw.sprite) or_return
-	k2.set_texture_filter(sprite, .Point)
-
 	return ModifierConfig {
 			kind = kind,
 			title = strings.clone(raw.title, allocator),
 			description = strings.clone(raw.description, allocator),
-			sprite = sprite,
+			sprite = load_card_sprite(raw.sprite) or_return,
 		},
 		nil
 }
@@ -1066,6 +1090,12 @@ parse_waves_config :: proc(
 
 	local_config := make([]WaveConfig, len(raw), allocator)
 	for wave, wave_index in raw {
+		if wave_index < len(raw) - 1 && !(wave.duration > 0 && wave.duration <= max(f32)) {
+			return nil, fmt.tprintf(
+				"Invalid waves config: wave %v needs a positive, finite duration",
+				wave_index + 1,
+			)
+		}
 		parsed_modifiers := make([]ModifierKind, len(wave.modifiers), allocator)
 		for modifier, modifier_index in wave.modifiers {
 			kind, kind_ok := modifier_kind_from_string(modifier).?
@@ -1139,6 +1169,12 @@ load_music_from :: proc($music_name: string) -> (stream: k2.Audio_Stream, err: M
 	}
 	if stream == k2.AUDIO_STREAM_NONE do return {}, fmt.tprintf("Failed to load music '%v'", PATH)
 	return stream, nil
+}
+
+load_card_sprite :: proc(name: string) -> (sprite: k2.Texture, err: Maybe(string)) {
+	sprite = load_texture_from(name) or_return
+	k2.set_texture_filter(sprite, .Point)
+	return sprite, nil
 }
 
 load_texture_from :: proc(sprite_name: string) -> (texture: k2.Texture, err: Maybe(string)) {

@@ -16,11 +16,13 @@ PetProjectModifier :: struct {
 }
 
 GiveUpModifier :: struct {
-	elapsed: f32,
+	elapsed:         f64,
+	// Only the heart count at selection matters. Losing a heart never extends the next one.
+	one_heart_start: bool,
 }
 
 RecruiterSpamModifier :: struct {
-	elapsed: f32,
+	elapsed: f64,
 	spawned: int,
 }
 
@@ -63,7 +65,7 @@ modifier_system_init :: proc(allocator: runtime.Allocator, max_picks: int) -> Mo
 modifier_system_update :: proc(
 	modifier_config: ModifierEffectsConfig,
 	modifiers: ^ModifierSystem,
-	dt: f32,
+	dt: f64,
 ) {
 	i := 0
 	for i < len(modifiers.runtime_states) {
@@ -72,19 +74,20 @@ modifier_system_update :: proc(
 		switch &state in &modifiers.runtime_states[i] {
 		case PetProjectModifier:
 		case GiveUpModifier:
-			if modifier_config.give_up_timer <= 0 do break
+			interval := modifier_give_up_interval(state, modifier_config)
+			if interval <= 0 do break
 			state.elapsed += dt
-			if state.elapsed >= modifier_config.give_up_timer {
-				loss := i8(min(state.elapsed / modifier_config.give_up_timer, f32(max(i8))))
+			if state.elapsed >= interval {
+				loss := i8(min(state.elapsed / interval, f64(max(i8))))
 				modifier_queue_live_change(modifiers, -loss)
-				state.elapsed = math.mod(state.elapsed, modifier_config.give_up_timer)
+				state.elapsed = math.mod(state.elapsed, interval)
 			}
 		case RecruiterSpamModifier:
-			duration := modifier_config.recruiter_spawn_timer
+			duration := f64(modifier_config.recruiter_spawn_timer)
 			state.elapsed = min(state.elapsed + dt, duration)
 			has_expired = state.elapsed >= duration
 
-			interval := modifier_config.recruiter_spawn_rate
+			interval := f64(modifier_config.recruiter_spawn_rate)
 			if interval <= 0 do break
 			due := int(state.elapsed / interval)
 			for state.spawned < due {
@@ -155,14 +158,24 @@ ModifierKind :: enum {
 	Continue,
 }
 
-modifier_give_up_time_left :: proc(modifiers: ModifierSystem, interval: f32) -> Maybe(f32) {
-	if interval <= 0 do return nil
+modifier_give_up_clock :: proc(
+	modifiers: ModifierSystem,
+	effects: ModifierEffectsConfig,
+) -> (
+	remaining, interval: f64,
+	active: bool,
+) {
 	for modifier in modifiers.runtime_states {
-		if state, active := modifier.(GiveUpModifier); active {
-			return max(0, interval - state.elapsed)
+		if state, ok := modifier.(GiveUpModifier); ok {
+			interval = modifier_give_up_interval(state, effects)
+			return max(0, interval - state.elapsed), interval, interval > 0
 		}
 	}
-	return nil
+	return 0, 0, false
+}
+
+modifier_give_up_interval :: proc(state: GiveUpModifier, effects: ModifierEffectsConfig) -> f64 {
+	return f64(effects.give_up_one_heart_timer if state.one_heart_start else effects.give_up_timer)
 }
 
 modifier_apply_rules :: proc(config: GameConfig, rules: ^GameRules, modifier: ModifierKind) {
@@ -254,9 +267,10 @@ modifier_activate :: proc(
 	effects: ModifierEffectsConfig,
 	modifiers: ^ModifierSystem,
 	modifier: ModifierKind,
+	lives: i8,
 ) {
 	// Ongoing behavior
-	modifier_runtime_init(modifiers, modifier)
+	modifier_runtime_init(modifiers, modifier, lives)
 	// One-off effects
 	#partial switch modifier {
 	case .FileUnemployment:
@@ -267,12 +281,12 @@ modifier_activate :: proc(
 }
 
 // Ongoing behavior
-modifier_runtime_init :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind) {
+modifier_runtime_init :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind, lives: i8) {
 	#partial switch modifier {
 	case .AddPetProject:
 		append(&modifiers.runtime_states, PetProjectModifier{catches = 0})
 	case .GiveUp:
-		append(&modifiers.runtime_states, GiveUpModifier{elapsed = 0})
+		append(&modifiers.runtime_states, GiveUpModifier{one_heart_start = lives == 1})
 	case .RecruiterSpam:
 		append(&modifiers.runtime_states, RecruiterSpamModifier{})
 	}
@@ -294,10 +308,12 @@ modifiers_pick :: proc(config: GameConfig, wave: int, lives: i8) -> []ModifierKi
 
 wave_next :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind) {
 	session.wave_timer = 0
-	if modifier == .Continue do return
+	// A deferral reopens the same picker without replaying any picks or effects.
+	session.ai_deferred = modifier == .Continue
+	if session.ai_deferred do return
 
 	// Record selection, rebuild persistent rules and catalog, update current runtime state
 	append(&session.modifier_picks, modifier)
 	game_session_rebuild(config, session)
-	modifier_activate(config.modifier_effects, &session.modifiers, modifier)
+	modifier_activate(config.modifier_effects, &session.modifiers, modifier, session.lives)
 }
