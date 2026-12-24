@@ -10,6 +10,52 @@ import "core:math/rand"
 TUTORIAL_DURATION :: 4.5
 TUTORIAL_FADE_DURATION :: 0.5
 
+Difficulty :: enum {
+	Easy,
+	Medium,
+	Hard,
+}
+
+DifficultyDefinition :: struct {
+	title:          string,
+	description:    string,
+	sprite:         string,
+	spawn_interval: f32,
+	item_speed:     f32,
+	max_active:     u8,
+	lives:          i8,
+}
+
+DIFFICULTIES := [Difficulty]DifficultyDefinition {
+	.Easy = {
+		title = "2021-2022",
+		description = "Requirements:\nHas a pulse.\nBenefits: Smoothies, nap pods, six figures.",
+		sprite = "difficulty-1",
+		spawn_interval = 0.7,
+		item_speed = 250,
+		max_active = 2,
+		lives = 5,
+	},
+	.Medium = {
+		title = "2023-2024",
+		description = "The COVID boom is over. One salary, three job descriptions.",
+		sprite = "difficulty-2",
+		spawn_interval = 0.7,
+		item_speed = 275,
+		max_active = 3,
+		lives = 4,
+	},
+	.Hard = {
+		title = "2025-2026",
+		description = "Your AI applied to 500 jobs. Their AI said no 500 times.",
+		sprite = "difficulty-3",
+		spawn_interval = 0.7,
+		item_speed = 300,
+		max_active = 4,
+		lives = 4,
+	},
+}
+
 GameRules :: struct {
 	good_catch_magnet:              f32,
 	good_catch_margin:              f32,
@@ -42,7 +88,7 @@ game_rules_build :: proc(
 ) -> GameRules {
 	assert(len(modifier_picks) < len(config.waves))
 
-	settings := config.difficulties[difficulty]
+	settings := DIFFICULTIES[difficulty]
 	rules := GameRules {
 		good_catch_magnet              = 1,
 		good_catch_margin              = 1,
@@ -110,7 +156,7 @@ game_init :: proc(
 		player     = player_init(config.player),
 		rules      = game_rules_build(config, difficulty, nil),
 		difficulty = difficulty,
-		lives      = i8(config.difficulties[difficulty].lives),
+		lives      = DIFFICULTIES[difficulty].lives,
 	}
 
 	session.item_catalog = item_catalog_build(config, nil)
@@ -395,7 +441,7 @@ game_preview_draw :: proc(config: GameConfig, background: BackgroundLayout) {
 	game_background_draw(config, background, 0)
 	combo_bar_draw(screen.x, config.hud.margin, config.fonts.by_kind[.P].font, 0, 0)
 	player_draw(player_init(config.player), config.player)
-	effects_hearts_draw(config.hud, i8(config.difficulties[.Easy].lives))
+	effects_hearts_draw(config.hud, DIFFICULTIES[.Easy].lives)
 	game_score_draw(config, 0)
 }
 

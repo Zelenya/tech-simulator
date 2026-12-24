@@ -7,12 +7,6 @@ import "core:fmt"
 import "core:math"
 import "core:math/rand"
 
-Difficulty :: enum {
-	Easy,
-	Medium,
-	Hard,
-}
-
 PetProjectModifier :: struct {
 	catches: u32,
 }

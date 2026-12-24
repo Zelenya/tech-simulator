@@ -6,7 +6,6 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:math"
 import "core:reflect"
-import "core:strings"
 import "core:time"
 
 // TODO: There isn't much use for this left
@@ -16,20 +15,20 @@ BaseConfig :: struct {
 }
 
 GameConfig :: struct {
-	using _:          BaseConfig,
-	background:       BackgroundConfig,
-	cards:            CardsConfig,
-	difficulties:     [Difficulty]DifficultyConfig,
-	fonts:            FontsConfig,
-	hud:              HudConfig,
-	items:            map[ItemKind]ItemConfig,
-	modifier_effects: ModifierEffectsConfig,
-	modifiers:        ModifiersConfig,
-	player:           PlayerConfig,
-	sounds:           SoundsConfig,
-	waves:            []WaveConfig,
-	updated_at:       time.Time,
-	attempted_at:     time.Time,
+	using _:            BaseConfig,
+	background:         BackgroundConfig,
+	cards:              CardsConfig,
+	difficulty_sprites: [Difficulty]k2.Texture,
+	fonts:              FontsConfig,
+	hud:                HudConfig,
+	items:              map[ItemKind]ItemConfig,
+	modifier_effects:   ModifierEffectsConfig,
+	modifiers:          ModifiersConfig,
+	player:             PlayerConfig,
+	sounds:             SoundsConfig,
+	waves:              []WaveConfig,
+	updated_at:         time.Time,
+	attempted_at:       time.Time,
 }
 
 // TODO: Get rid of this, parse directly,
@@ -39,7 +38,6 @@ GameConfigRaw :: struct {
 	using _:          BaseConfig,
 	background:       []BackgroundPieceConfigRaw,
 	cards:            CardsConfigRaw,
-	difficulties:     []DifficultyConfigRaw,
 	fonts:            []FontConfigRaw,
 	hud:              HudConfigRaw,
 	items:            []ItemConfigRaw,
@@ -81,19 +79,6 @@ CardsConfigData :: struct($Sprite: typeid) {
 
 CardsConfigRaw :: CardsConfigData(string)
 CardsConfig :: CardsConfigData(k2.Texture)
-
-DifficultyConfigData :: struct($Kind, $Sprite: typeid) {
-	kind:           Kind,
-	label:          string,
-	sprite:         Sprite,
-	spawn_interval: f32,
-	item_speed:     f32,
-	max_active:     u8,
-	lives:          u8,
-}
-
-DifficultyConfigRaw :: DifficultyConfigData(string, string)
-DifficultyConfig :: DifficultyConfigData(Difficulty, k2.Texture)
 
 EffectsConfig :: struct {
 	flashing_lifetime:                f32,
@@ -460,12 +445,12 @@ parse_game_config :: proc(
 	config: GameConfig,
 	err: Maybe(string),
 ) {
-	for difficulty in raw.difficulties {
+	for difficulty, kind in DIFFICULTIES {
 		interval := difficulty.spawn_interval
 		for wave, i in raw.waves {
 			if i > 0 do interval *= wave.spawn_multiplier
 			if !(interval > 0 && interval <= max(f32)) {
-				return {}, fmt.tprintf("Invalid spawn interval %v for '%v' on wave %v: expected a positive, finite duration", interval, difficulty.kind, i + 1)
+				return {}, fmt.tprintf("Invalid spawn interval %v for '%v' on wave %v: expected a positive, finite duration", interval, kind, i + 1)
 			}
 		}
 	}
@@ -476,8 +461,9 @@ parse_game_config :: proc(
 
 	config.effects = parse_effects_config(raw.effects) or_return
 	config.cards = parse_cards_config(raw.cards) or_return
-	config.difficulties, err = parse_difficulties_config(allocator, raw.difficulties)
-	if err != nil do return config, err
+	for difficulty, kind in DIFFICULTIES {
+		config.difficulty_sprites[kind] = load_card_sprite(difficulty.sprite) or_return
+	}
 	config.hud = parse_hud_config(raw.hud) or_return
 	config.player = parse_player_config(raw.player) or_return
 	config.waves = parse_waves_config(allocator, raw.waves) or_return
@@ -611,66 +597,6 @@ parse_cards_config :: proc(config: CardsConfigRaw) -> (parsed: CardsConfig, err:
 			description_box = config.description_box,
 		},
 		nil
-}
-
-parse_difficulties_config :: proc(
-	allocator: runtime.Allocator,
-	raw: []DifficultyConfigRaw,
-) -> (
-	configs: [Difficulty]DifficultyConfig,
-	err: Maybe(string),
-) {
-	if len(raw) == 0 {
-		return {}, "Invalid difficulties config: difficulties must be non-empty"
-	}
-
-	seen: [Difficulty]bool
-	for difficulty in raw {
-		err = parse_difficulty(allocator, &configs, &seen, difficulty)
-		if err != nil do return configs, err
-	}
-
-	if !seen[.Easy] || !seen[.Medium] || !seen[.Hard] {
-		return configs,
-			"Invalid difficulties config: easy, medium, and hard difficulties are required"
-	}
-
-	return configs, nil
-}
-
-parse_difficulty :: proc(
-	allocator: runtime.Allocator,
-	configs: ^[Difficulty]DifficultyConfig,
-	seen: ^[Difficulty]bool,
-	difficulty: DifficultyConfigRaw,
-) -> Maybe(string) {
-	kind, kind_ok := difficulty_from_string(difficulty.kind).?
-	if !kind_ok {
-		return fmt.tprintf(
-			"Invalid difficulty config: unknown difficulty kind '%v'",
-			difficulty.kind,
-		)
-	}
-	if seen[kind] {
-		return fmt.tprintf(
-			"Invalid difficulty config: duplicate difficulty kind '%v'",
-			difficulty.kind,
-		)
-	}
-
-	sprite := load_card_sprite(difficulty.sprite) or_return
-	label := strings.clone(difficulty.label, allocator)
-	configs[kind] = DifficultyConfig {
-		kind           = kind,
-		label          = label,
-		sprite         = sprite,
-		spawn_interval = difficulty.spawn_interval,
-		item_speed     = difficulty.item_speed,
-		max_active     = difficulty.max_active,
-		lives          = difficulty.lives,
-	}
-	seen[kind] = true
-	return nil
 }
 
 parse_fonts_config :: proc(
@@ -1158,24 +1084,6 @@ sound_kind_from_string :: proc(raw: string) -> Maybe(SoundKind) {
 	return nil
 }
 
-@(private = "file")
-DIFFICULTY_NAMES := [Difficulty]string {
-	.Easy   = "easy",
-	.Medium = "medium",
-	.Hard   = "hard",
-}
-
-difficulty_from_string :: proc(raw: string) -> Maybe(Difficulty) {
-	for name, difficulty in DIFFICULTY_NAMES {
-		if name == raw do return difficulty
-	}
-	return nil
-}
-
-difficulty_to_string :: proc(difficulty: Difficulty) -> string {
-	return DIFFICULTY_NAMES[difficulty]
-}
-
 shape_from_string :: proc(raw: string) -> Maybe(ItemShape) {
 	switch raw {
 	case "rect":
@@ -1232,16 +1140,12 @@ destroy_modifiers_config :: proc(config: ^ModifiersConfig) {
 	}
 }
 
-destroy_difficulty_configs :: proc(configs: [Difficulty]DifficultyConfig) {
-	for difficulty in configs {
-		k2.destroy_texture(difficulty.sprite)
-	}
-}
-
 game_config_destroy :: proc(game_config: ^GameConfig) {
 	destroy_fonts_config(&game_config.fonts)
 	destroy_modifiers_config(&game_config.modifiers)
-	destroy_difficulty_configs(game_config.difficulties)
+	for sprite in game_config.difficulty_sprites {
+		k2.destroy_texture(sprite)
+	}
 	k2.destroy_texture(game_config.cards.sprite)
 	k2.destroy_texture(game_config.player.sprite)
 	destroy_item_configs(game_config.items)

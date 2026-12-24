@@ -33,35 +33,6 @@
     "title_box": { "x": 54, "y": 7, "w": 138, "h": 17 },
     "description_box": { "x": 54, "y": 28, "w": 137, "h": 49 }
   },
-  "difficulties": [
-    {
-      "kind": "easy",
-      "label": "2021-2022",
-      "sprite": "difficulty-1",
-      "spawn_interval": 0.7,
-      "item_speed": 250,
-      "max_active": 2,
-      "lives": 5
-    },
-    {
-      "kind": "medium",
-      "label": "2023-2024",
-      "sprite": "difficulty-2",
-      "spawn_interval": 0.7,
-      "item_speed": 275,
-      "max_active": 3,
-      "lives": 4
-    },
-    {
-      "kind": "hard",
-      "label": "2025-2026",
-      "sprite": "difficulty-3",
-      "spawn_interval": 0.7,
-      "item_speed": 300,
-      "max_active": 4,
-      "lives": 4
-    }
-  ],
   "effects": {
     "flashing_lifetime": 0.3,
     "flashing_speed": 10,

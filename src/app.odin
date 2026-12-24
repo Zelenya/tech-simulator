@@ -102,7 +102,7 @@ app_reload_config :: proc(
 	audio_apply_sound_settings(audio^, config.sounds)
 	switch &scene in app.scene {
 	case WaveMenu(Difficulty):
-		scene = wave_menu_init(config.cards, config.difficulties)
+		scene = wave_menu_init(config)
 	case WaveMenu(ModifierKind):
 		game_reload(config, session)
 		scene = wave_modifier_init(config, len(session.modifier_picks), session.lives)
@@ -269,7 +269,7 @@ app_menu_action :: proc(
 		app.session = {}
 		app.overlay = nil
 		if action == .NewRun {
-			app.scene = wave_menu_init(config.cards, config.difficulties)
+			app.scene = wave_menu_init(config)
 		} else {
 			app.scene = menu_title_init()
 		}

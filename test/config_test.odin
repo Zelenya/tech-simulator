@@ -26,7 +26,7 @@ game_config_referenced_assets_exist :: proc(t: ^testing.T) {
 	for font in raw.fonts do check(t, "fonts", font.font, "ttf")
 	for sound in raw.sounds do check(t, "sounds", sound.sound, "wav")
 	for piece in raw.background do check(t, "sprites", piece.sprite, "png")
-	for difficulty in raw.difficulties do check(t, "sprites", difficulty.sprite, "png")
+	for difficulty in game.DIFFICULTIES do check(t, "sprites", difficulty.sprite, "png")
 	for item in raw.items do check(t, "sprites", item.sprite, "png")
 	for modifier in game.MODIFIER_CARDS do check(t, "sprites", modifier.sprite, "png")
 	check(t, "sprites", raw.cards.sprite, "png")

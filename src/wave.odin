@@ -32,23 +32,20 @@ WaveMenuCard :: struct($Kind: typeid) {
 	hover:          f32, // 0 at rest, 1 when fully focused
 }
 
-wave_menu_init :: proc(
-	cards_config: CardsConfig,
-	difficulties: [Difficulty]DifficultyConfig,
-) -> WaveMenu(Difficulty) {
+wave_menu_init :: proc(config: GameConfig) -> WaveMenu(Difficulty) {
 	menu: WaveMenu(Difficulty)
-	for settings, kind in difficulties {
+	for difficulty, kind in DIFFICULTIES {
 		append(
 			&menu.cards,
 			WaveMenuCard(Difficulty) {
 				kind = kind,
-				title = settings.label,
-				description = difficulty_to_string(kind),
-				sprite = settings.sprite,
+				title = difficulty.title,
+				description = difficulty.description,
+				sprite = config.difficulty_sprites[kind],
 			},
 		)
 	}
-	wave_menu_layout(&menu, cards_config)
+	wave_menu_layout(&menu, config.cards)
 	return menu
 }
 
@@ -355,15 +352,21 @@ fit_text_into_box :: proc(
 
 wrap_text :: proc(text: string, w: f32, font: k2.Font, size: f32) -> (string, k2.Vec2) {
 	remaining := text
-	wrapped, has_word := strings.fields_iterator(&remaining)
-	if !has_word do return "", {}
+	wrapped := ""
+	for line in strings.split_lines_iterator(&remaining) {
+		words := line
+		first, ok := strings.fields_iterator(&words)
+		if !ok do continue
+		wrapped =
+			first if wrapped == "" else strings.concatenate({wrapped, "\n", first}, context.temp_allocator)
 
-	for word in strings.fields_iterator(&remaining) {
-		candidate := strings.concatenate({wrapped, " ", word}, context.temp_allocator)
-		if k2.measure_text(candidate, size, font).x <= w {
-			wrapped = candidate
-		} else {
-			wrapped = strings.concatenate({wrapped, "\n", word}, context.temp_allocator)
+		for word in strings.fields_iterator(&words) {
+			candidate := strings.concatenate({wrapped, " ", word}, context.temp_allocator)
+			if k2.measure_text(candidate, size, font).x <= w {
+				wrapped = candidate
+			} else {
+				wrapped = strings.concatenate({wrapped, "\n", word}, context.temp_allocator)
+			}
 		}
 	}
 	return wrapped, k2.measure_text(wrapped, size, font)
