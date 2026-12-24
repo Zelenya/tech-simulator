@@ -7,6 +7,7 @@ import "core:math/rand"
 AI_PLAYER_COUNT :: 3
 AI_PLAYER_SCALE :: 0.6
 
+PLAYER_RUN_SPEED :: 2000
 PLAYER_IDLE_STEP :: 0.350 // 350ms
 PLAYER_LEAN_STEP :: 0.150
 PLAYER_STOP_DELAY :: 0.070 // 70 ms
@@ -71,19 +72,34 @@ player_init :: proc(config: PlayerConfig, scale: f32 = 1) -> Player {
 	}
 }
 
+PlayerInput :: struct {
+	left, right, shift: bool,
+}
+
 player_update :: proc(config: PlayerConfig, player: ^Player, dt: f32) {
-	screen := game_screen_size()
-
 	old_x := player.x
+	if k2.get_mouse_delta().x != 0 do player.x = game_mouse_position().x - config.width / 2
 
-	mouse := game_mouse_position()
-	mouse_delta := k2.get_mouse_delta()
-	if mouse_delta.x != 0 do player.x = mouse.x - config.width / 2
-	if k2.key_is_held(.Left) do player.x -= config.speed * dt
-	if k2.key_is_held(.Right) do player.x += config.speed * dt
-
-	player.x = clamp(player.x, 0, screen.x - config.width)
+	input := PlayerInput {
+		left  = k2.key_is_held(.Left),
+		right = k2.key_is_held(.Right),
+		shift = .Shift in k2.get_held_modifiers(),
+	}
+	player.x = player_move_x(config, player.x, game_screen_size().x, dt, input)
 	player_update_motion(player, player.x - old_x, config.speed, dt)
+}
+
+player_move_x :: proc(config: PlayerConfig, x, screen_width, dt: f32, input: PlayerInput) -> f32 {
+	max_x := screen_width - config.width
+	x := x
+	if input.left != input.right && dt > 0 {
+		speed := PLAYER_RUN_SPEED if input.shift else config.speed
+		x += (-speed if input.left else speed) * dt
+		// Finish the last fraction of a pixel without waiting another frame
+		if input.left && x < 1 do return 0
+		if input.right && x > max_x - 1 do return max_x
+	}
+	return clamp(x, 0, max_x)
 }
 
 player_update_motion :: proc(player: ^Player, delta_x, speed, dt: f32) {
