@@ -44,7 +44,6 @@ GameConfigRaw :: struct {
 	hud:              HudConfigRaw,
 	items:            []ItemConfigRaw,
 	modifier_effects: ModifierEffectsConfigRaw,
-	modifiers:        []ModifierConfigRaw,
 	player:           PlayerConfigRaw,
 	sounds:           []SoundConfigRaw,
 	waves:            []WaveConfigRaw,
@@ -195,21 +194,6 @@ ModifierEffectsTuningConfig :: struct {
 	recruiter_spawn_timer:                  f32,
 	recruiter_spawn_rate:                   f32,
 }
-
-ModifiersConfig :: struct {
-	by_kind:                       map[ModifierKind]ModifierConfig,
-	give_up_one_heart_description: string,
-}
-
-ModifierConfigData :: struct($Kind, $Sprite: typeid) {
-	kind:        Kind,
-	title:       string,
-	description: string,
-	sprite:      Sprite,
-}
-
-ModifierConfigRaw :: ModifierConfigData(string, string)
-ModifierConfig :: ModifierConfigData(ModifierKind, k2.Texture)
 
 ItemConfig :: struct {
 	kind:   ItemKind,
@@ -495,10 +479,8 @@ parse_game_config :: proc(
 	config.difficulties, err = parse_difficulties_config(allocator, raw.difficulties)
 	if err != nil do return config, err
 	config.hud = parse_hud_config(raw.hud) or_return
-	config.modifiers, err = parse_modifiers_config(allocator, raw.modifiers, raw.modifier_effects)
-	if err != nil do return config, err
 	config.player = parse_player_config(raw.player) or_return
-	config.waves = parse_waves_config(allocator, raw.waves, config.modifiers) or_return
+	config.waves = parse_waves_config(allocator, raw.waves) or_return
 	config.item_pool = parse_item_pool_config(
 		raw.item_pool,
 		raw.items,
@@ -519,6 +501,9 @@ parse_game_config :: proc(
 		raw.modifier_effects,
 		config.items,
 	) or_return
+
+	config.modifiers, err = modifier_cards_load(allocator, config.modifier_effects)
+	if err != nil do return config, err
 
 	config.updated_at = updated_at
 	config.attempted_at = updated_at
@@ -885,72 +870,6 @@ parse_modifier_effect_item :: proc(
 	return kind, nil
 }
 
-parse_modifiers_config :: proc(
-	allocator: runtime.Allocator,
-	raw: []ModifierConfigRaw,
-	effects: ModifierEffectsConfigRaw,
-) -> (
-	config: ModifiersConfig,
-	err: Maybe(string),
-) {
-	if len(raw) == 0 {
-		return {}, "Invalid modifiers config: modifiers must be non-empty"
-	}
-
-	config.by_kind = make(map[ModifierKind]ModifierConfig, allocator)
-	config.by_kind[.GiveUp] = ModifierConfig {
-		kind        = .GiveUp,
-		title       = "Give Up",
-		sprite      = load_card_sprite("effects-farmer") or_return,
-		description = fmt.aprintf(
-			"No item damage. Lose a heart every %gs.",
-			effects.give_up_timer,
-			allocator = allocator,
-		),
-	}
-	config.give_up_one_heart_description = fmt.aprintf(
-		"No item damage. Your last heart runs out in %gs.",
-		effects.give_up_one_heart_timer,
-		allocator = allocator,
-	)
-
-	for modifier in raw {
-		def, parse_err := parse_modifier_def(allocator, modifier)
-		if parse_err != nil do return config, parse_err
-		if def.kind in config.by_kind {
-			k2.destroy_texture(def.sprite)
-			return config, fmt.tprintf(
-				"Invalid modifier config: duplicate modifier kind '%v'",
-				modifier.kind,
-			)
-		}
-		config.by_kind[def.kind] = def
-	}
-
-	return config, nil
-}
-
-parse_modifier_def :: proc(
-	allocator: runtime.Allocator,
-	raw: ModifierConfigRaw,
-) -> (
-	config: ModifierConfig,
-	err: Maybe(string),
-) {
-	kind, kind_ok := modifier_kind_from_string(raw.kind).?
-	if !kind_ok {
-		return {}, fmt.tprintf("Invalid modifier config: unknown modifier kind '%v'", raw.kind)
-	}
-
-	return ModifierConfig {
-			kind = kind,
-			title = strings.clone(raw.title, allocator),
-			description = strings.clone(raw.description, allocator),
-			sprite = load_card_sprite(raw.sprite) or_return,
-		},
-		nil
-}
-
 // Fill out item catalog so we don't have to recalculate the weights for each random generation
 parse_items_config :: proc(
 	allocator: runtime.Allocator,
@@ -1079,7 +998,6 @@ parse_sound_config :: proc(
 parse_waves_config :: proc(
 	allocator: runtime.Allocator,
 	raw: []WaveConfigRaw,
-	modifiers: ModifiersConfig,
 ) -> (
 	config: []WaveConfig,
 	err: Maybe(string),
@@ -1098,17 +1016,10 @@ parse_waves_config :: proc(
 		}
 		parsed_modifiers := make([]ModifierKind, len(wave.modifiers), allocator)
 		for modifier, modifier_index in wave.modifiers {
-			kind, kind_ok := modifier_kind_from_string(modifier).?
+			kind, kind_ok := reflect.enum_from_name(ModifierKind, modifier)
 			if !kind_ok {
 				return nil, fmt.tprintf(
 					"Invalid waves config: wave %v uses unknown modifier kind '%v'",
-					wave_index,
-					modifier,
-				)
-			}
-			if !(kind in modifiers.by_kind) {
-				return nil, fmt.tprintf(
-					"Invalid waves config: wave %v references missing modifier '%v'",
 					wave_index,
 					modifier,
 				)
@@ -1265,44 +1176,6 @@ difficulty_to_string :: proc(difficulty: Difficulty) -> string {
 	return DIFFICULTY_NAMES[difficulty]
 }
 
-@(private = "file")
-MODIFIER_NAMES := [ModifierKind]string {
-	.Prestige           = "prestige",
-	.TechStack          = "tech-stack",
-	.Compensation       = "compensation",
-	.RemoteWork         = "remote-work",
-	.AddPetProject      = "add-pet-project",
-	.AskForReferral     = "ask-for-referral",
-	.HiringFreeze       = "hiring-freeze",
-	.FileUnemployment   = "file-unemployment",
-	.GiveConferenceTalk = "give-conference-talk",
-	.Burnout            = "burnout",
-	.LeetCodeGrind      = "leetcode-grind",
-	.LowerQualityBar    = "lower-quality-bar",
-	.TightenCV          = "tighten-cv",
-	.SprayAndPray       = "spray-and-pray",
-	.AutomatePipeline   = "automate-pipeline",
-	.BlindApplication   = "blind-application",
-	.GiveUp             = "give-up",
-	.RecruiterSpam      = "recruiter-spam",
-	.ImposterSyndrome   = "imposter-syndrome",
-	.AIMode             = "ai-mode",
-	.Continue           = "continue",
-}
-
-modifier_kind_to_string :: proc(kind: ModifierKind) -> string {
-	return MODIFIER_NAMES[kind]
-}
-
-modifier_kind_from_string :: proc(raw: string) -> Maybe(ModifierKind) {
-	for name, kind in MODIFIER_NAMES {
-		if name == raw {
-			return kind
-		}
-	}
-	return nil
-}
-
 shape_from_string :: proc(raw: string) -> Maybe(ItemShape) {
 	switch raw {
 	case "rect":
@@ -1354,8 +1227,8 @@ destroy_sounds_config :: proc(config: ^SoundsConfig) {
 }
 
 destroy_modifiers_config :: proc(config: ^ModifiersConfig) {
-	for _, modifier in config.by_kind {
-		k2.destroy_texture(modifier.sprite)
+	for sprite in config.sprites {
+		k2.destroy_texture(sprite)
 	}
 }
 

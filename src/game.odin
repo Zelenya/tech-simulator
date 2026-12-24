@@ -69,9 +69,11 @@ game_rules_build :: proc(
 	return rules
 }
 
+PREFERRED_JOB_MULTIPLIER :: 2
+
 get_multiplier :: proc(rules: GameRules, combo: u32, item_kind: ItemKind) -> f32 {
 	// TODO: Move this to config and/or play with formulas
-	item_multiplier: f32 = 2 if rules.item_preference == item_kind else 1
+	item_multiplier: f32 = PREFERRED_JOB_MULTIPLIER if rules.item_preference == item_kind else 1
 	multiplier: f32 = math.round(item_multiplier * f32(get_combo_multiplier(combo)) * 10.0) / 10
 	return rules.score_base * multiplier
 }

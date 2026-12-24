@@ -4,6 +4,7 @@ package game
 @(require) import "core:encoding/json"
 @(require) import "core:fmt"
 @(require) import "core:os"
+@(require) import "core:reflect"
 @(require) import "core:time"
 
 when DESKTOP_DEBUG {
@@ -36,18 +37,9 @@ when DESKTOP_DEBUG {
 
 	Snapshot :: struct {
 		difficulty:      Difficulty,
-		seed:            Maybe(u32),
+		seed:            Maybe(u32) `json:"seed,omitempty"`,
 		// Note: pick count is the zero-based wave index
 		modifier_picks:  []ModifierKind,
-		score:           u32,
-		lives:           i8,
-		elapsed_seconds: f32,
-	}
-
-	SnapshotRaw :: struct {
-		difficulty:      string,
-		seed:            Maybe(u32) `json:"seed,omitempty"`,
-		modifier_picks:  []string,
 		score:           u32,
 		lives:           i8,
 		elapsed_seconds: f32,
@@ -80,7 +72,7 @@ when DESKTOP_DEBUG {
 
 		difficulty_name, difficulty_ok := fields["difficulty"].(json.String)
 		if !difficulty_ok do return {}, "The difficulty string is required"
-		difficulty, difficulty_valid := difficulty_from_string(difficulty_name).?
+		difficulty, difficulty_valid := reflect.enum_from_name(Difficulty, difficulty_name)
 		if !difficulty_valid do return {}, fmt.tprintf("Unexpected difficulty: '%v'", difficulty_name)
 		snapshot.difficulty = difficulty
 
@@ -122,7 +114,7 @@ when DESKTOP_DEBUG {
 		for value, i in picks_raw {
 			name, name_ok := value.(json.String)
 			if !name_ok do return {}, fmt.tprintf("The modifier_picks['%v'] should be a string, but got: '%v'", i, value)
-			kind, kind_ok := modifier_kind_from_string(name).?
+			kind, kind_ok := reflect.enum_from_name(ModifierKind, name)
 			if !kind_ok do return {}, fmt.tprintf("Unexpected modifier_picks['%v']: '%v'", i, value)
 			modifier_picks[i] = kind
 		}
@@ -132,21 +124,10 @@ when DESKTOP_DEBUG {
 	}
 
 	snapshot_encode :: proc(snapshot: Snapshot) -> (data: []byte, err: Maybe(string)) {
-		modifiers := make([]string, len(snapshot.modifier_picks), context.temp_allocator)
-		for kind, i in snapshot.modifier_picks {
-			modifiers[i] = modifier_kind_to_string(kind)
-		}
-
-		raw := SnapshotRaw {
-			difficulty      = difficulty_to_string(snapshot.difficulty),
-			seed            = snapshot.seed,
-			modifier_picks  = modifiers,
-			score           = snapshot.score,
-			lives           = snapshot.lives,
-			elapsed_seconds = snapshot.elapsed_seconds,
-		}
-
-		encoded, encoded_err := json.marshal(raw, opt = {pretty = true})
+		encoded, encoded_err := json.marshal(
+			snapshot,
+			opt = {pretty = true, use_enum_names = true},
+		)
 		if encoded_err != nil {
 			return nil, fmt.tprintf("Failed to encode snapshot: '%v'", encoded_err)
 		} else {

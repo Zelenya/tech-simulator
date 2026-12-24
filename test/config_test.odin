@@ -28,7 +28,7 @@ game_config_referenced_assets_exist :: proc(t: ^testing.T) {
 	for piece in raw.background do check(t, "sprites", piece.sprite, "png")
 	for difficulty in raw.difficulties do check(t, "sprites", difficulty.sprite, "png")
 	for item in raw.items do check(t, "sprites", item.sprite, "png")
-	for modifier in raw.modifiers do check(t, "sprites", modifier.sprite, "png")
+	for modifier in game.MODIFIER_CARDS do check(t, "sprites", modifier.sprite, "png")
 	check(t, "sprites", raw.cards.sprite, "png")
 	check(t, "sprites", raw.hud.lives_sprite, "png")
 	check(t, "sprites", raw.player.sprite, "png")
