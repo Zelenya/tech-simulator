@@ -179,6 +179,7 @@ modifier_apply_rules :: proc(config: GameConfig, rules: ^GameRules, modifier: Mo
 		rules.good_catch_magnet *= effects.give_conference_talk_magnet_multiplier
 	case .HiringFreeze:
 		rules.item_speed *= effects.hiring_freeze_item_speed_multiplier
+		rules.item_normal_cap = u8(min(int(rules.item_normal_cap) + 1, int(rules.item_hard_cap)))
 
 	case .Burnout:
 		rules.item_speed *= effects.burnout_item_speed_multiplier

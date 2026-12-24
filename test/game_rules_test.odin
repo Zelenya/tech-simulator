@@ -15,7 +15,11 @@ game_rules_rebuild_replays_rules_without_compounding :: proc(t: ^testing.T) {
 
 	config: game.GameConfig
 	config.waves = waves[:]
-	config.difficulties[game.Difficulty.Easy].item_speed = 100
+	config.difficulties[.Easy] = {
+		item_speed = 100,
+		max_active = 2,
+	}
+	config.item_pool.hard_cap = 8
 	config.modifier_effects.hiring_freeze_item_speed_multiplier = 0.5
 	config.modifier_effects.burnout_item_speed_multiplier = 2
 	config.modifier_effects.burnout_score_base_multiplier = 3
@@ -26,6 +30,7 @@ game_rules_rebuild_replays_rules_without_compounding :: proc(t: ^testing.T) {
 
 	// 100 × 2 × 0.5 × 3 × 2 = 600
 	testing.expect_value(t, first.item_speed, f32(600))
+	testing.expect_value(t, first.item_normal_cap, u8(3))
 	testing.expect_value(t, first.score_base, f32(3))
 	testing.expect_value(t, first.item_movement, game.ItemMovement.MixedSpeed)
 
