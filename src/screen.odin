@@ -28,3 +28,10 @@ set_game_camera :: proc(target: k2.Vec2 = {}) {
 game_mouse_position :: proc() -> k2.Vec2 {
 	return k2.screen_to_world(k2.get_mouse_position(), game_camera())
 }
+
+game_screen_clip :: proc(camera: k2.Camera) -> Maybe(k2.Rect) {
+	when ODIN_OS == .JS {
+		return k2.rect_from_pos_size(camera.offset, game_screen_size() * camera.zoom)
+	}
+	return nil
+}

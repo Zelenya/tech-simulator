@@ -159,17 +159,12 @@ menu_pause :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
 	return .Continue if k2.key_went_down(.Escape) else action
 }
 
-@(private = "file")
-MAIL_LABEL_SIZE :: 26
-
-@(private = "file")
-MAIL_SPACING :: 12
-
 menu_gameover :: proc(
-	fonts: FontsConfig,
-	selection: ^MenuRowIndex,
-	score: u32,
-	run_saved: bool,
+	config: GameConfig,
+	state: ^GameOverMenuState,
+	session: ^Session,
+	best: u32,
+	dt: f32,
 ) -> MenuAction {
 	DIALOG :: DialogLayout {
 		size           = {736, 432},
@@ -177,7 +172,6 @@ menu_gameover :: proc(
 		title_gap      = MAIL_SPACING,
 		bottom_padding = 16,
 	}
-	HEADER_ROW_HEIGHT :: MAIL_LABEL_SIZE + WINDOW_PADDING
 	CAPTION_WIDTH :: 118
 	APPLY_BUTTON_SIZE :: k2.Vec2{180, 50}
 
@@ -186,7 +180,7 @@ menu_gameover :: proc(
 		HISTORY_ROW :: MenuRowIndex(1)
 		HISTORY_BUTTON_WIDTH :: 232
 		buttons := [?]MenuButton{APPLY_AGAIN, {"save to history", .SaveRun}}
-		if run_saved do buttons[HISTORY_ROW] = {"saved", .NoAction}
+		if state.saved do buttons[HISTORY_ROW] = {"saved", .NoAction}
 	} else {
 		buttons := [?]MenuButton{APPLY_AGAIN}
 	}
@@ -196,14 +190,21 @@ menu_gameover :: proc(
 	layout := DIALOG
 	layout.size.x = min(layout.size.x, screen.x - 2 * DIALOG.side_padding)
 	title, content := window_draw_dialog_frame(layout)
-	font := fonts.by_kind[.H1].font
-	menu_draw_mail_title(title, font)
+	font := config.fonts.by_kind[.H1].font
+	envelope := config.items[.Neutral].sprite
+	icon := k2.rect_cut_left(&title, f32(envelope.width) + MAIL_SPACING, 0)
+	icon.y += math.round((icon.h - f32(envelope.height)) / 2)
+	k2.draw_texture(envelope, k2.rect_top_left(icon))
+	window_draw_label("Desk Mail", title, font, PAPER_WHITE, .Left, MAIL_LABEL_SIZE)
 
 	headers := [?]struct {
 		label, value: string,
-	}{{"From", "Hiring team"}, {"Subject", fmt.tprint("Final score:", format_score(score))}}
+	} {
+		{"From", "Hiring team"},
+		{"Subject", fmt.tprint("Final score:", format_score(session.score))},
+	}
 	for field in headers {
-		row := k2.rect_cut_top(&content, HEADER_ROW_HEIGHT, 0)
+		row := k2.rect_cut_top(&content, MAIL_BAR_HEIGHT, 0)
 		row = k2.rect_shrink(row, MAIL_SPACING, 0)
 		caption := k2.rect_cut_left(&row, CAPTION_WIDTH, 0)
 		window_draw_label(field.label, caption, font, LETTER_INK, .Left, MAIL_LABEL_SIZE)
@@ -216,51 +217,77 @@ menu_gameover :: proc(
 	when DESKTOP_DEBUG {
 		history_width := min(HISTORY_BUTTON_WIDTH, footer.w - WINDOW_PADDING)
 		rows[HISTORY_ROW] = k2.rect_cut_left(&footer, history_width, 0)
-		if k2.key_went_down(.Left) && !run_saved do selection^ = HISTORY_ROW
-		if k2.key_went_down(.Right) do selection^ = FIRST_MENU_ROW
 	}
 
 	k2.rect_cut_top(&content, MAIL_SPACING / 2, 0)
 	k2.rect_cut_bottom(&content, MAIL_SPACING, 0)
-	menu_draw_rejection_letter(content, fonts.by_kind[.P])
-	action := menu_button_rows(font, selection, buttons, rows, MAIL_LABEL_SIZE)
+	menu_draw_rejection_letter(content, config, state, session, best, dt)
+	// The first action is on the right (reserve Up and Down for the document)
+	action := menu_button_rows(
+		font,
+		&state.selected,
+		buttons,
+		rows,
+		MAIL_LABEL_SIZE,
+		{.Right, .Left},
+	)
 	return .NewRun if k2.key_went_down(.R) else action
 }
 
 @(private = "file")
-menu_draw_mail_title :: proc(title: k2.Rect, font: k2.Font) {
-	ENVELOPE_SIZE :: k2.Vec2{24, 14}
-	STROKE :: 2
+menu_draw_rejection_letter :: proc(
+	pane: k2.Rect,
+	config: GameConfig,
+	state: ^GameOverMenuState,
+	session: ^Session,
+	best: u32,
+	dt: f32,
+) {
+	BODY :: [?]string {
+		"Thank you for your interest in joining our team.",
+		"We've decided to move forward with another candidate.",
+		"",
+		"If another role catches your eye, please apply again.",
+		"",
+		"Best regards,",
+		"The Hiring Team",
+	}
+	PARAGRAPH_GAP :: 16
 
-	row := title
-	envelope := k2.rect_cut_left(&row, ENVELOPE_SIZE.x, STROKE)
-	envelope.y += (row.h - ENVELOPE_SIZE.y) / 2
-	envelope.h = ENVELOPE_SIZE.y
-	paper := k2.rect_shrink(envelope, STROKE, STROKE)
-	k2.draw_rect(envelope, LETTER_INK)
-	k2.draw_rect(paper, PAPER_WHITE)
-	fold := k2.rect_center(paper)
-	k2.draw_line(k2.rect_top_left(paper), fold, STROKE, LETTER_INK)
-	k2.draw_line(fold, k2.rect_top_right(paper), STROKE, LETTER_INK)
+	view := window_draw_bevel(pane, RECESSED_BEVEL)
+	rail := k2.rect_cut_right(&view, 20, 2)
+	rail = k2.rect_shrink(rail, 0, 2)
+	if view.w <= 0 do return
 
-	k2.rect_cut_left(&row, MAIL_SPACING, 0)
-	window_draw_label("Desk Mail", row, font, PAPER_WHITE, .Left, MAIL_LABEL_SIZE)
-}
+	font := config.fonts.by_kind[.P]
+	width: f32
+	for line in BODY do width = max(width, k2.measure_text(line, font.size, font.font).x)
+	size := font.size * clamp((view.w - 22) / width, 0, 1)
+	line_y: [len(BODY)]f32
+	y: f32 = MAIL_TOP
+	for line, i in BODY {
+		line_y[i] = y
+		y += PARAGRAPH_GAP if line == "" else size
+	}
+	divider := math.floor(y + 10)
+	pages := mail_pages(view.h, divider, session.modifier_picks[:])
+	mail_scroll(&state.scroll, view, rail, pages, dt)
 
-@(private = "file")
-menu_draw_rejection_letter :: proc(pane: k2.Rect, font: FontConfig) {
-	BODY ::
-		"Thank you for your interest in joining our team.\n" +
-		"We've decided to move forward with another candidate.\n\n" +
-		"If another role catches your eye, please apply again.\n\n" +
-		"Best regards,\n" +
-		"The Hiring Team"
+	camera := game_camera()
+	origin := k2.world_to_screen(k2.rect_top_left(view), camera)
+	k2.set_scissor_rect(k2.rect_from_pos_size(origin, k2.Vec2{view.w, view.h} * camera.zoom))
+	defer k2.set_scissor_rect(game_screen_clip(camera))
 
-	window_draw_bevel(pane, RECESSED_BEVEL)
-	text := k2.rect_shrink(pane, 22, 16)
-	bounds := k2.measure_text(BODY, font.size, font.font)
-	size := font.size * min(1, text.w / bounds.x, text.h / bounds.y)
-	k2.draw_text(BODY, k2.rect_top_left(text), size, LETTER_INK, font.font)
+	view.y -= math.round(state.scroll.offset)
+	for line, i in BODY {
+		k2.draw_text(line, {view.x + 12, view.y + line_y[i]}, size, LETTER_INK, font.font)
+	}
+
+	bar := k2.Rect{view.x + 14, view.y + divider, view.w - 28, MAIL_ATTACHMENTS_HEIGHT}
+	mail_attachments(bar, config, state.new_best)
+	bar.y += bar.h
+	bar.h = MAIL_BAR_HEIGHT
+	if bar.y < pane.y + pane.h do mail_draw_report(bar, config, best, session, pages.pick_count)
 }
 
 @(private = "file")
@@ -415,6 +442,7 @@ menu_button_rows :: proc(
 	buttons: [$N]MenuButton,
 	rows: [N]k2.Rect,
 	text_size: f32 = WINDOW_LABEL_SIZE,
+	keys: [2]k2.Keyboard_Key = {.Up, .Down},
 ) -> MenuAction {
 	mouse := game_mouse_position()
 	hovered: Maybe(MenuRowIndex)
@@ -430,9 +458,9 @@ menu_button_rows :: proc(
 
 	if clicked {
 		selection^ = row_index
-	} else if k2.key_went_down(.Up) && selection^ > FIRST_MENU_ROW {
+	} else if k2.key_went_down(keys[0]) && selection^ > FIRST_MENU_ROW {
 		selection^ -= 1
-	} else if k2.key_went_down(.Down) && selection^ < MenuRowIndex(len(buttons) - 1) {
+	} else if k2.key_went_down(keys[1]) && selection^ < MenuRowIndex(len(buttons) - 1) {
 		if buttons[selection^ + 1].action != .NoAction do selection^ += 1
 	} else if hovering_button && k2.get_mouse_delta() != {} {
 		selection^ = row_index

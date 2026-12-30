@@ -2,6 +2,7 @@ package game
 
 import k2 "../karl2d"
 import "base:runtime"
+@(require) import "core:sys/wasm/js"
 
 DESKTOP_DEBUG :: ODIN_DEBUG && ODIN_OS != .JS
 
@@ -23,6 +24,14 @@ init :: proc() {
 	options: k2.Init_Options
 	when ODIN_OS == .JS do options.window_mode = .Windowed_Resizable
 	k2.init(WINDOW_WIDTH, WINDOW_HEIGHT, "Job Hunt Simulator", options)
+	when ODIN_OS == .JS {
+		// Karl2D keeps only the sign of each web wheel event
+		js.add_event_listener("webgl-canvas", .Wheel, nil, proc(e: js.Event) {
+			mail, open := &game.app.scene.(GameOverMenuState)
+			if !open || .Control in k2.get_held_modifiers() do return
+			mail.scroll.wheel[e.wheel.delta_mode] += f32(e.wheel.delta.y)
+		})
+	}
 	game.config = game_config_load(context.allocator)
 	game.audio = audio_init()
 	app_init(&game.app, game.config.value, runtime.arena_allocator(&game.session_arena))
@@ -46,7 +55,7 @@ step :: proc() -> bool {
 		dt = min(dt, 0.1)
 		k2.clear(k2.BLACK)
 		if camera.zoom <= 0 do return true
-		k2.set_scissor_rect(k2.rect_from_pos_size(camera.offset, game_screen_size() * camera.zoom))
+		k2.set_scissor_rect(game_screen_clip(camera))
 	} else {
 		k2.clear(k2.LIGHT_BLUE)
 	}

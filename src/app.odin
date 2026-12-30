@@ -10,6 +10,7 @@ AppState :: struct {
 	overlay:    Overlay,
 	background: BackgroundLayout,
 	session:    Session,
+	best_score: Maybe(u32),
 }
 
 PlayingScreen :: struct {}
@@ -17,6 +18,8 @@ PlayingScreen :: struct {}
 GameOverMenuState :: struct {
 	selected: MenuRowIndex,
 	saved:    bool,
+	new_best: bool,
+	scroll:   MailScroll,
 }
 
 Scene :: union {
@@ -39,6 +42,15 @@ Overlay :: union {
 	RestartState,
 	PauseMenuState,
 	SettingsMenuState,
+}
+
+app_finish_run :: proc(app: ^AppState) {
+	previous, played := app.best_score.?
+	record := !played || app.session.score > previous
+	if record do app.best_score = app.session.score
+	app.scene = GameOverMenuState {
+		new_best = record,
+	}
 }
 
 app_init :: proc(app: ^AppState, config: GameConfig, allocator: runtime.Allocator) {
@@ -177,9 +189,7 @@ app_frame :: proc(
 		case .Pause:
 			app.overlay = PauseMenuState{}
 		case .GameOver:
-			app.scene = GameOverMenuState {
-				selected = FIRST_MENU_ROW,
-			}
+			app_finish_run(app)
 		}
 		return .KeepRunning
 	}
@@ -247,7 +257,7 @@ app_frame :: proc(
 
 	case GameOverMenuState:
 		effects_hearts_draw(config.hud, session.lives, session.effects.heart_timers)
-		action := menu_gameover(config.fonts, &scene.selected, session.score, scene.saved)
+		action := menu_gameover(config, &scene, session, app.best_score.?, dt)
 		when DESKTOP_DEBUG {
 			if action == .SaveRun && !scene.saved {
 				snapshot := game_snapshot_from_session(session^)

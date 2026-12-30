@@ -136,6 +136,7 @@ Session :: struct {
 	modifier_picks: [dynamic]ModifierKind,
 	effects:        Effects,
 	combo:          u32,
+	best_combo:     u32,
 	score:          u32,
 	// just in case we go below 0
 	lives:          i8,
@@ -307,6 +308,7 @@ game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2
 			effects_on_combo_tier_up(&session.effects, config.sounds, f32(session.elapsed_time))
 		}
 		session.combo = result.combo_after
+		session.best_combo = max(session.best_combo, session.combo)
 		session.lives += result.lives_delta
 
 		catcher := outcome.catcher
