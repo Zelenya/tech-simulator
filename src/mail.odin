@@ -10,6 +10,7 @@ MAIL_LABEL_SIZE :: 26
 MAIL_SPACING :: 12
 MAIL_TOP :: 9
 MAIL_ICON_SIZE :: 32
+MAIL_BADGE_SIZE :: 25
 MAIL_SCROLL_STEP :: 28
 MAIL_BAR_HEIGHT :: MAIL_LABEL_SIZE + WINDOW_PADDING
 MAIL_ATTACHMENTS_HEIGHT :: MAIL_BAR_HEIGHT + MAIL_SPACING
@@ -45,8 +46,9 @@ mail_pages :: proc(height, divider: f32, picks: []ModifierKind) -> MailPages {
 }
 
 @(private = "file")
-mail_sprite :: proc(texture: k2.Texture, src, box: k2.Rect) {
-	scale := MAIL_ICON_SIZE / max(src.w, src.h)
+mail_sprite :: proc(texture: k2.Texture, box: k2.Rect, extent: f32 = MAIL_ICON_SIZE) {
+	src := k2.get_texture_rect(texture)
+	scale := extent / max(src.w, src.h)
 	size := k2.Vec2{math.round(src.w * scale), math.round(src.h * scale)}
 	pos := k2.rect_center(box) - size / 2
 	k2.draw_texture_fit(
@@ -60,18 +62,16 @@ mail_attachments :: proc(bar: k2.Rect, config: GameConfig, new_best: bool) {
 	k2.draw_rect({bar.x, bar.y, bar.w, 2}, RAISED_BEVEL.face)
 	font := config.fonts.by_kind[.H1].font
 	row := k2.rect_shrink(bar, 1, 0)
-	row.h -= WINDOW_GAP // Keep the CV clear of the first summary page
-	if cv, found := config.items[.Normal]; found {
-		icon := k2.rect_cut_left(&row, MAIL_ICON_SIZE, 0)
-		mail_sprite(cv.sprite, k2.get_texture_rect(cv.sprite), icon)
-		k2.rect_cut_left(&row, WINDOW_PADDING, 0)
-	}
+	row.h -= WINDOW_GAP
+	clip := k2.rect_cut_left(&row, MAIL_ICON_SIZE, 0)
+	mail_sprite(config.mail_paperclip, clip, MAIL_BADGE_SIZE)
+	k2.rect_cut_left(&row, WINDOW_PADDING, 0)
 	if new_best {
 		message :: "New session best!"
 		width := min(k2.measure_text(message, MAIL_LABEL_SIZE, font).x, row.w / 2)
 		badge := k2.rect_cut_right(&row, width, 0)
-		cat := k2.rect_cut_right(&row, MAIL_ICON_SIZE, WINDOW_PADDING)
-		mail_sprite(config.player.sprite, player_frame_rect(config.player.sprite, .Rest), cat)
+		trophy := k2.rect_cut_right(&row, MAIL_ICON_SIZE, WINDOW_PADDING)
+		mail_sprite(config.mail_trophy, trophy, MAIL_BADGE_SIZE)
 		mail_label(message, badge, font, LETTER_INK, .Right)
 	}
 	mail_label("Attachments", row, font, INDIGO, .Left)
@@ -141,7 +141,7 @@ mail_draw_report :: proc(
 		sprite := config.modifiers.sprites[kind]
 		title := row
 		icon := k2.rect_cut_left(&title, MAIL_ICON_SIZE, 0)
-		mail_sprite(sprite, k2.get_texture_rect(sprite), icon)
+		mail_sprite(sprite, icon)
 		k2.rect_cut_left(&title, MAIL_SPACING, 0)
 		text := fmt.tprint("Wave", i + 1)
 		wave := k2.rect_cut_right(&title, k2.measure_text(text, MAIL_LABEL_SIZE, font).x, 0)

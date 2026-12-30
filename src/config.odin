@@ -22,6 +22,8 @@ GameConfig :: struct {
 	fonts:              FontsConfig,
 	hud:                HudConfig,
 	items:              map[ItemKind]ItemConfig,
+	mail_paperclip:     k2.Texture,
+	mail_trophy:        k2.Texture,
 	modifier_effects:   ModifierEffectsConfig,
 	modifiers:          ModifiersConfig,
 	player:             PlayerConfig,
@@ -465,6 +467,8 @@ parse_game_config :: proc(
 		config.difficulty_sprites[kind] = load_card_sprite(difficulty.sprite) or_return
 	}
 	config.hud = parse_hud_config(raw.hud) or_return
+	config.mail_paperclip = load_texture_from("mail-paperclip") or_return
+	config.mail_trophy = load_texture_from("mail-trophy") or_return
 	config.player = parse_player_config(raw.player) or_return
 	config.waves = parse_waves_config(allocator, raw.waves) or_return
 	config.item_pool = parse_item_pool_config(
@@ -1151,5 +1155,7 @@ game_config_destroy :: proc(game_config: ^GameConfig) {
 	destroy_item_configs(game_config.items)
 	destroy_background_config(&game_config.background)
 	k2.destroy_texture(game_config.hud.lives_sprite)
+	k2.destroy_texture(game_config.mail_paperclip)
+	k2.destroy_texture(game_config.mail_trophy)
 	destroy_sounds_config(&game_config.sounds)
 }
