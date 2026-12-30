@@ -16,7 +16,7 @@ HitFeedback :: struct {
 	camera_offset:   k2.Vec2,
 	flash_color:     Maybe(k2.Color),
 	flash_timer:     f32,
-	heart_timers:    HeastTimers,
+	heart_timers:    HeartTimers,
 }
 
 Effects :: struct {
