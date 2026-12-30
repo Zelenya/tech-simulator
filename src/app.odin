@@ -58,7 +58,7 @@ app_init :: proc(app: ^AppState, config: GameConfig, allocator: runtime.Allocato
 		if session, loaded := debug_session_init(allocator, config).?; loaded {
 			fmt.printfln("Loaded a game session from snapshot")
 			app_begin_session(app, config, session)
-			app.overlay = PauseMenuState{}
+			app_pause(app)
 			return
 		}
 	}
@@ -129,16 +129,31 @@ app_reload_config :: proc(
 	return candidate
 }
 
+@(private = "file")
+app_can_pause :: proc(app: ^AppState) -> bool {
+	if app.overlay != nil do return false
+	#partial switch _ in app.scene {
+	case PlayingScreen, WaveMenu(ModifierKind):
+		return true
+	}
+	return false
+}
+
+@(private = "file")
+app_pause :: proc(app: ^AppState) {
+	app.session.effects.feedback = {}
+	app.overlay = PauseMenuState{}
+}
+
 app_on_focus_lost :: proc(app: ^AppState) {
 	if settings, ok := &app.overlay.(SettingsMenuState); ok {
 		settings.grab_offset = nil
 	}
 
-	#partial switch &scene in app.scene {
-	case WaveMenu(Difficulty):
+	if scene, choosing := &app.scene.(WaveMenu(Difficulty)); choosing {
 		scene.pick_elapsed = nil
-	case PlayingScreen, WaveMenu(ModifierKind):
-		if app.overlay == nil do app.overlay = PauseMenuState{}
+	} else if app_can_pause(app) {
+		app_pause(app)
 	}
 }
 
@@ -156,7 +171,7 @@ app_open_difficulty :: proc(app: ^AppState, menu: WaveMenu(Difficulty)) {
 app_return_to_menu :: proc(app: ^AppState, allocator: runtime.Allocator) {
 	if restart, ok := app.overlay.(RestartState); ok {
 		app.scene = restart.paused_scene
-		app.overlay = PauseMenuState{}
+		app_pause(app)
 	} else {
 		free_all(allocator)
 		app.session = {}
@@ -178,6 +193,12 @@ app_frame :: proc(
 	allocator: runtime.Allocator,
 	dt: f32,
 ) -> AppFrameResult {
+	if k2.key_went_down(.Escape) && app_can_pause(app) {
+		app_pause(app)
+		app_draw_menu_backdrop(app, config, dt)
+		return .KeepRunning
+	}
+
 	session := &app.session
 	if _, playing := app.scene.(PlayingScreen); playing && app.overlay == nil {
 		update := game_update(config, session, dt)
@@ -186,17 +207,19 @@ app_frame :: proc(
 		case .Continue:
 		case .ChooseModifier:
 			app.scene = wave_modifier_init(config, len(session.modifier_picks), session.lives)
-		case .Pause:
-			app.overlay = PauseMenuState{}
 		case .GameOver:
 			app_finish_run(app)
 		}
 		return .KeepRunning
 	}
 
-	// A hit on the last frame of a wave can carry into the card picker or game over.
+	// Note: A hit on the last frame of a wave can carry into the card picker or game over
 	if app.overlay == nil do effects_update_feedback(config.effects, &session.effects, dt)
-	app_draw_menu_backdrop(app, config, dt)
+
+	// We need to know the selection to show correct life count
+	if _, choosing := app.scene.(WaveMenu(Difficulty)); !choosing {
+		app_draw_menu_backdrop(app, config, dt)
+	}
 	switch &overlay in app.overlay {
 	case PauseMenuState:
 		action := menu_pause(config.fonts, &overlay.selected)
@@ -208,7 +231,7 @@ app_frame :: proc(
 				title.selected = FIRST_MENU_ROW
 				app.overlay = nil
 			} else {
-				app.overlay = PauseMenuState{}
+				app_pause(app)
 			}
 		}
 		audio_set_settings(audio, audio_settings, config.sounds)
@@ -224,6 +247,7 @@ app_frame :: proc(
 	case WaveMenu(Difficulty):
 		escape := scene.pick_elapsed == nil && k2.key_went_down(.Escape)
 		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
+		app_draw_menu_backdrop(app, config, dt)
 		wave_menu_draw_cards(config, scene)
 		if picked {
 			free_all(allocator)
@@ -245,14 +269,11 @@ app_frame :: proc(
 			app.scene = PlayingScreen{}
 			return .KeepRunning
 		}
-		escape := k2.key_went_down(.Escape)
-		choice, picked := (wave_menu_update(&scene, config.sounds, dt) if !escape else nil).?
+		choice, picked := wave_menu_update(&scene, config.sounds, dt).?
 		wave_menu_draw_cards(config, scene)
 		if picked {
 			wave_next(config, session, choice)
 			app.scene = PlayingScreen{}
-		} else if escape {
-			app.overlay = PauseMenuState{}
 		}
 
 	case GameOverMenuState:
@@ -286,7 +307,8 @@ app_draw_menu_backdrop :: proc(app: ^AppState, config: GameConfig, dt: f32) {
 			menu_title_draw_papers(config, &title.papers, dt)
 		}
 	case WaveMenu(Difficulty):
-		game_preview_draw(config, app.background)
+		index := scene.selected.? or_else 0
+		game_preview_draw(config, app.background, scene.cards[index].kind)
 	case PlayingScreen:
 		game_draw(config, app.background, app.session)
 	case WaveMenu(ModifierKind):

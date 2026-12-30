@@ -136,7 +136,7 @@ wave_menu_update :: proc(menu: ^WaveMenu($Kind), sounds: SoundsConfig, dt: f32) 
 		}
 
 		previous := menu.selected
-		confirm := k2.key_went_down(.Enter)
+		confirm := menu_confirm_pressed()
 		next := k2.key_went_down(.Down) || k2.key_went_down(.Right)
 		prev := k2.key_went_down(.Up) || k2.key_went_down(.Left)
 		direction := int(next) - int(prev)

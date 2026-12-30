@@ -226,14 +226,11 @@ game_session_rebuild :: proc(config: GameConfig, session: ^Session) {
 GameUpdateResult :: enum {
 	Continue,
 	ChooseModifier,
-	Pause,
 	GameOver,
 }
 
 game_update :: proc(config: GameConfig, session: ^Session, frame_time: f32) -> GameUpdateResult {
 	screen := game_screen_size()
-
-	if k2.key_went_down(.Escape) do return .Pause
 
 	// A long frame can cross both the last heart and the next card
 	active := max(0, f64(frame_time))
@@ -438,12 +435,12 @@ format_score :: proc(score: u32) -> string {
 	return fmt.tprintf("%s,%03d", format_score(score / 1000), score % 1000)
 }
 
-game_preview_draw :: proc(config: GameConfig, background: BackgroundLayout) {
+game_preview_draw :: proc(config: GameConfig, background: BackgroundLayout, difficulty: Difficulty) {
 	screen := game_screen_size()
 	game_background_draw(config, background, 0)
 	combo_bar_draw(screen.x, config.hud.margin, config.fonts.by_kind[.P].font, 0, 0)
 	player_draw(player_init(config.player), config.player)
-	effects_hearts_draw(config.hud, DIFFICULTIES[.Easy].lives)
+	effects_hearts_draw(config.hud, DIFFICULTIES[difficulty].lives)
 	game_score_draw(config, 0)
 }
 

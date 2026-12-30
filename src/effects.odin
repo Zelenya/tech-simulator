@@ -10,14 +10,18 @@ import "core:math/rand"
 @(private = "file")
 FLOATING_TEXT_CAP :: 16
 
+HitFeedback :: struct {
+	shake_is_active: bool,
+	shake_elapsed:   f32,
+	camera_offset:   k2.Vec2,
+	flash_color:     Maybe(k2.Color),
+	flash_timer:     f32,
+	heart_timers:    HeastTimers,
+}
+
 Effects :: struct {
-	shake_is_active:    bool,
-	shake_elapsed:      f32,
-	camera_offset:      k2.Vec2,
+	using feedback:     HitFeedback,
 	dust_timer:         f32,
-	flash_color:        Maybe(k2.Color),
-	flash_timer:        f32,
-	heart_timers:       HeartTimers,
 	combo_ripple_until: f32,
 	item_flashes:       [dynamic]ItemFlash,
 	floating_texts:     [FLOATING_TEXT_CAP]FloatingText,
@@ -36,11 +40,6 @@ effects_init :: proc(allocator: runtime.Allocator, config: EffectsConfig) -> Eff
 	max_particles := 5 * (config.particle_count + config.dust_particle_count) + 20
 
 	return Effects {
-		shake_is_active = false,
-		shake_elapsed = 0,
-		dust_timer = 0,
-		flash_color = nil,
-		flash_timer = 0,
 		item_flashes = make([dynamic]ItemFlash, 0, 16, allocator),
 		particle_pool = make([dynamic]Particle, 0, max_particles, allocator),
 		floor_debris = {

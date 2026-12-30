@@ -21,6 +21,10 @@ MenuAction :: enum {
 MenuRowIndex :: distinct int
 FIRST_MENU_ROW :: MenuRowIndex(0)
 
+menu_confirm_pressed :: proc() -> bool {
+	return k2.key_went_down(.Enter) || k2.key_went_down(.Space)
+}
+
 @(private = "file")
 MenuButton :: struct {
 	label:  string,
@@ -371,9 +375,7 @@ menu_settings :: proc(
 		state.selected = hovered.?
 	}
 
-	if state.selected == .Back {
-		back = back || k2.key_went_down(.Enter) || k2.key_went_down(.Space)
-	}
+	if state.selected == .Back do back = back || menu_confirm_pressed()
 
 	for slider in sliders {
 		selected := state.selected == slider.control
@@ -477,8 +479,6 @@ menu_button_rows :: proc(
 		)
 	}
 
-	if clicked || k2.key_went_down(.Enter) || k2.key_went_down(.Space) {
-		return buttons[selection^].action
-	}
+	if clicked || menu_confirm_pressed() do return buttons[selection^].action
 	return .NoAction
 }
