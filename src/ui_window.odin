@@ -19,14 +19,14 @@ BevelColors :: struct {
 
 RAISED_BEVEL :: BevelColors {
 	top_left     = PAPER_WHITE,
-	bottom_right = {53, 43, 66, 255},
-	face         = {184, 181, 185, 255},
+	bottom_right = INK,
+	face         = SILVER,
 }
 
 RECESSED_BEVEL :: BevelColors {
-	top_left     = {114, 110, 123, 255},
+	top_left     = GRAPHITE,
 	bottom_right = PAPER_WHITE,
-	face         = {227, 225, 220, 255},
+	face         = PAPER_WHITE,
 }
 
 window_draw_bevel :: proc(rect: k2.Rect, colors: BevelColors) -> k2.Rect {

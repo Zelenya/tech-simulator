@@ -211,8 +211,8 @@ menu_gameover :: proc(
 		row := k2.rect_cut_top(&content, MAIL_BAR_HEIGHT, 0)
 		row = k2.rect_shrink(row, MAIL_SPACING, 0)
 		caption := k2.rect_cut_left(&row, CAPTION_WIDTH, 0)
-		window_draw_label(field.label, caption, font, LETTER_INK, .Left, MAIL_LABEL_SIZE)
-		window_draw_label(field.value, row, font, LETTER_INK, .Left, MAIL_LABEL_SIZE)
+		window_draw_label(field.label, caption, font, INK, .Left, MAIL_LABEL_SIZE)
+		window_draw_label(field.value, row, font, INK, .Left, MAIL_LABEL_SIZE)
 	}
 
 	footer := k2.rect_cut_bottom(&content, APPLY_BUTTON_SIZE.y, 0)
@@ -284,7 +284,7 @@ menu_draw_rejection_letter :: proc(
 
 	view.y -= math.round(state.scroll.offset)
 	for line, i in BODY {
-		k2.draw_text(line, {view.x + 12, view.y + line_y[i]}, size, LETTER_INK, font.font)
+		k2.draw_text(line, {view.x + 12, view.y + line_y[i]}, size, INK, font.font)
 	}
 
 	bar := k2.Rect{view.x + 14, view.y + divider, view.w - 28, MAIL_ATTACHMENTS_HEIGHT}

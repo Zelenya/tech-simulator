@@ -383,7 +383,7 @@ game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, scr
 			session.modifiers.pending_life_changes -= 1
 			before := session.lives
 			session.lives = i8(clamp(int(before) + int(action.delta), 0, int(max(i8))))
-			if session.lives < before do effects_set_hit(config.effects, &session.effects, k2.RED)
+			if session.lives < before do effects_set_hit(config.effects, &session.effects, RED)
 		}
 	}
 }
@@ -491,7 +491,7 @@ game_score_draw :: proc(config: GameConfig, score: u32) {
 	window_draw_bevel(field, RECESSED_BEVEL)
 	// Bottom of the text should sit below the center of its line box
 	text_y := field.y + math.round((field.h - bounds.y) / 2) - 3
-	k2.draw_text(label, {field.x + PADDING_X, text_y}, TEXT_SIZE, LETTER_INK, hud_font)
+	k2.draw_text(label, {field.x + PADDING_X, text_y}, TEXT_SIZE, INK, hud_font)
 }
 
 @(private = "file")
@@ -513,7 +513,7 @@ game_give_up_timer_draw :: proc(
 	track := k2.Rect{left, hud.margin + hud.lives_height + 6, span - hud.lives_gap, 8}
 	fill := window_draw_bevel(track, RECESSED_BEVEL)
 	fill.w = math.ceil(fill.w * f32(remaining / interval))
-	k2.draw_rect(fill, k2.DARK_RED if remaining <= 5 else INDIGO)
+	k2.draw_rect(fill, RED if remaining <= 5 else INDIGO)
 }
 
 BackgroundLayout :: struct {

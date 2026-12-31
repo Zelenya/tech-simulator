@@ -151,14 +151,14 @@ effects_on_item_outcome :: proc(
 		k2.play_sound(config.sounds.by_kind[.CatchBad])
 		effects_bad_catch_burst(config.effects, &effects.particle_pool, outcome.catch_point)
 		if summary.lives_delta < 0 {
-			effects_set_hit(config.effects, effects, k2.RED)
+			effects_set_hit(config.effects, effects, RED)
 		}
 	case .CaughtNeutral:
 		k2.play_sound(config.sounds.by_kind[.CatchDull])
 	case .MissedGood:
 		if summary.lives_delta < 0 {
 			k2.play_sound(config.sounds.by_kind[.MissGood])
-			effects_set_hit(config.effects, effects, k2.YELLOW)
+			effects_set_hit(config.effects, effects, CREAM)
 		}
 	case .MissedOther:
 	}
@@ -241,7 +241,7 @@ effects_floating_text_spawn :: proc(
 			spot.x = pos.x
 			spot.y = pos.y
 			spot.points = u32(summary.score_delta)
-			spot.color = k2.LIGHT_PURPLE if summary.preferred else PAPER_WHITE
+			spot.color = LILAC if summary.preferred else PAPER_WHITE
 			spot.elapsed = 0
 			spot.active = true
 			return
@@ -412,7 +412,7 @@ effects_particle_dust_spawn :: proc(
 				config.dust_lifetime_min_multiplier * config.particle_lifetime,
 				config.particle_lifetime,
 			),
-			color    = k2.color_alpha(k2.WHITE, DUST_ALPHA), // TODO: Brown?
+			color    = k2.color_alpha(PAPER_WHITE, DUST_ALPHA),
 			size     = rand.float32_range(
 				config.dust_size_min_multiplier * config.particle_size,
 				config.dust_size_max_multiplier * config.particle_size,
@@ -444,7 +444,6 @@ effects_bad_catch_burst :: proc(
 	particle_pool: ^[dynamic]Particle,
 	pos: k2.Vec2,
 ) {
-	BURST_RED :: k2.Color{248, 55, 70, 255}
 	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
 	for i in 0 ..< count {
 		angle := 0.3 + math.TAU * f32(i) / f32(count)
@@ -458,7 +457,7 @@ effects_bad_catch_burst :: proc(
 			vy       = math.sin(angle) * speed,
 			size     = size,
 			lifetime = config.particle_lifetime * (0.5 + 0.2 * strength),
-			color    = BURST_RED if i % 2 == 0 else k2.WHITE,
+			color    = RED if i % 2 == 0 else PAPER_WHITE,
 		}
 		append_elem(particle_pool, particle)
 	}
@@ -482,7 +481,7 @@ effects_particles_spawn :: proc(
 					config.particle_lifetime_min_multiplier * config.particle_lifetime,
 					config.particle_lifetime,
 				),
-				color = k2.WHITE,
+				color = PAPER_WHITE,
 				size = rand.float32_range(
 					config.particle_size_min_multiplier * config.particle_size,
 					config.particle_size,
@@ -542,7 +541,7 @@ effects_floor_debris_spawn :: proc(
 	origin_x :=
 		player.x + player.width / 2 if item_outcome_is_caught(outcome) else outcome.item.x + outcome.item.width / 2
 	feet_y := player.y + player.height
-	paper_colors := [?]k2.Color{CREAM, MINT, DUSTY_ROSE, PALE_BLUE}
+	paper_colors := [?]k2.Color{CREAM, MINT, DUSTY_ROSE, CYAN}
 	for i in 0 ..< n_to_create {
 		width := rand.float32_range(6, 12, gen)
 		height := rand.float32_range(3, 5, gen)

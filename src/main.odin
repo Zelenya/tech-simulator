@@ -53,11 +53,11 @@ step :: proc() -> bool {
 	when ODIN_OS == .JS {
 		// A suspended tab can resume with an entire wave's worth of elapsed time
 		dt = min(dt, 0.1)
-		k2.clear(k2.BLACK)
+		k2.clear(CHARCOAL)
 		if camera.zoom <= 0 do return true
 		k2.set_scissor_rect(game_screen_clip(camera))
 	} else {
-		k2.clear(k2.LIGHT_BLUE)
+		k2.clear(CYAN)
 	}
 	k2.set_camera(camera)
 

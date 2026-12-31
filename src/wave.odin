@@ -252,7 +252,7 @@ wave_card_draw :: proc(
 		config.sprite,
 		source,
 		shadow,
-		tint = k2.color_alpha(k2.BLACK, shadow_alpha),
+		tint = k2.color_alpha(CHARCOAL, shadow_alpha),
 	)
 	k2.draw_texture_fit(config.sprite, source, face, tint = card.stock_tint)
 
@@ -317,7 +317,7 @@ wave_card_draw_text :: proc(
 		}
 	}
 	for line in strings.split_lines_iterator(&wrapped) {
-		k2.draw_text(line, pos, size, CARD_INK, font.font)
+		k2.draw_text(line, pos, size, INK, font.font)
 		pos.y += k2.measure_text(line, size, font.font).y + line_gap
 	}
 }

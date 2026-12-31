@@ -43,7 +43,7 @@ combo_bar_draw :: proc(screen_width, margin: f32, font: k2.Font, combo: u32, rip
 	block_width := (inside.w - (COMBO_TIER_SIZE - 1) * BLOCK_GAP) / COMBO_TIER_SIZE
 	blocks, ink_tier := combo_bar_progress(combo, ripple_timer)
 	elapsed := COMBO_FULL_HOLD - ripple_timer if blocks == COMBO_TIER_SIZE else 0
-	tier_inks := [?]k2.Color{NAVY, TEAL, AMBER}
+	tier_inks := [?]k2.Color{NAVY, TEAL, BROWN}
 	fill := tier_inks[min(ink_tier, len(tier_inks)) - 1]
 	for i in 0 ..< blocks {
 		block_x := inside.x + f32(i) * (block_width + BLOCK_GAP)

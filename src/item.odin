@@ -293,7 +293,7 @@ item_draw :: proc(
 		h = scale_h,
 	}
 
-	color := k2.WHITE if flashing else get_item_color(rules.item_preference, item_config)
+	color := PAPER_WHITE if flashing else get_item_color(rules.item_preference, item_config)
 	sprite := item_config.sprite
 	switch item_config.shape {
 	case .Rect:
@@ -346,18 +346,18 @@ item_draw_circlular_outline :: proc(box: k2.Rect, color: k2.Color) {
 get_item_color :: proc(preference: Maybe(ItemKind), item: ItemConfig) -> k2.Color {
 	switch effect in item.effect {
 	case NeutralItemCaught:
-		return k2.GRAY
+		return GRAPHITE
 	case GoodItemCaught:
 		if preference == item.kind {
-			return k2.PURPLE
+			return BLUE
 		} else {
-			return k2.GREEN
+			return GREEN
 		}
 	case BadItemCaught:
-		return k2.RED
+		return RED
 	}
 	// idk
-	return k2.WHITE
+	return PAPER_WHITE
 }
 
 ITEM_BAG_CAP :: 32

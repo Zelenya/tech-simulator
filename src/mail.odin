@@ -72,7 +72,7 @@ mail_attachments :: proc(bar: k2.Rect, config: GameConfig, new_best: bool) {
 		badge := k2.rect_cut_right(&row, width, 0)
 		trophy := k2.rect_cut_right(&row, MAIL_ICON_SIZE, WINDOW_PADDING)
 		mail_sprite(config.mail_trophy, trophy, MAIL_BADGE_SIZE)
-		mail_label(message, badge, font, LETTER_INK, .Right)
+		mail_label(message, badge, font, INK, .Right)
 	}
 	mail_label("Attachments", row, font, INDIGO, .Left)
 }
@@ -127,7 +127,7 @@ mail_draw_report :: proc(
 		col := k2.Rect{bar.x + f32(i) * width, bar.y + bar.h + WINDOW_PADDING, width, bar.h}
 		mail_label(stat.label, col, font, INDIGO, .Center)
 		col.y += col.h
-		mail_label(stat.value, col, value_font.font, LETTER_INK, .Center, value_font.size)
+		mail_label(stat.value, col, value_font.font, INK, .Center, value_font.size)
 	}
 
 	if count == 0 do return
@@ -146,7 +146,7 @@ mail_draw_report :: proc(
 		text := fmt.tprint("Wave", i + 1)
 		wave := k2.rect_cut_right(&title, k2.measure_text(text, MAIL_LABEL_SIZE, font).x, 0)
 		title.w -= MAIL_SPACING
-		mail_label(MODIFIER_CARDS[kind].title, title, font, LETTER_INK, .Left)
+		mail_label(MODIFIER_CARDS[kind].title, title, font, INK, .Left)
 		window_draw_label(text, wave, font, INDIGO, .Right, MAIL_LABEL_SIZE)
 		row.y += MAIL_ROW_HEIGHT
 	}
@@ -227,8 +227,8 @@ mail_draw_rail :: proc(box, up, down, thumb: k2.Rect, offset, limit: f32) {
 	window_draw_bevel(up, button)
 	window_draw_bevel(down, button)
 	top, bottom := k2.rect_center(up), k2.rect_center(down)
-	up_ink := LETTER_INK if offset > 0 else RECESSED_BEVEL.top_left
-	down_ink := LETTER_INK if offset < limit else RECESSED_BEVEL.top_left
+	up_ink := INK if offset > 0 else RECESSED_BEVEL.top_left
+	down_ink := INK if offset < limit else RECESSED_BEVEL.top_left
 	k2.draw_triangle({top + {-7, 4}, top + {0, -4}, top + {7, 4}}, up_ink)
 	k2.draw_triangle({bottom + {-7, -4}, bottom + {7, -4}, bottom + {0, 4}}, down_ink)
 	window_draw_bevel(thumb, RAISED_BEVEL)
