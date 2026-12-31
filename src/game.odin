@@ -454,13 +454,7 @@ game_draw :: proc(config: GameConfig, background: BackgroundLayout, session: Ses
 	if session.effects.camera_offset != {} {
 		set_game_camera(session.effects.camera_offset)
 	}
-	screen := game_screen_size()
-	hud_font := config.fonts.by_kind[.P].font
-	margin := config.hud.margin
-
 	game_background_draw(config, background, session.tutorial)
-	ripple_left := max(0, session.effects.combo_ripple_until - f32(session.elapsed_time))
-	combo_bar_draw(screen.x, margin, hud_font, session.combo, ripple_left)
 	effects_draw_floor(session.effects)
 	if session.rules.final_mode {
 		for ai_player in session.ai_players do player_draw(ai_player, config.player)
@@ -470,10 +464,16 @@ game_draw :: proc(config: GameConfig, background: BackgroundLayout, session: Ses
 		item_draw(config.items, session.rules, item, false)
 	}
 	effects_draw_foreground(config, session.rules, session.effects)
-	if session.rules.show_score do game_score_draw(config, session.score)
 
-	// Anchor the life bar during a hit shake
+	// The HUD should be fixed during the shake
 	set_game_camera()
+	screen := game_screen_size()
+	hud_font := config.fonts.by_kind[.P].font
+	margin := config.hud.margin
+
+	ripple_left := max(0, session.effects.combo_ripple_until - f32(session.elapsed_time))
+	combo_bar_draw(screen.x, margin, hud_font, session.combo, ripple_left)
+	if session.rules.show_score do game_score_draw(config, session.score)
 	effects_hearts_draw(config.hud, session.lives, session.effects.heart_timers)
 	game_give_up_timer_draw(config, screen.x, session.lives, session.modifiers)
 }
@@ -581,7 +581,11 @@ game_background_layout :: proc(
 	return
 }
 
-game_background_draw :: proc(config: GameConfig, layout: BackgroundLayout, tutorial: Tutorial = {}) {
+game_background_draw :: proc(
+	config: GameConfig,
+	layout: BackgroundLayout,
+	tutorial: Tutorial = {},
+) {
 	screen := game_screen_size()
 	floor := config.background.pieces[.Floor]
 	wall := config.background.pieces[.Wall]
