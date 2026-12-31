@@ -197,10 +197,7 @@ item_pool_pick :: proc(
 }
 
 item_update :: proc(
-	rules: GameRules,
-	player: Player,
 	item: ^Item,
-	def: ItemDef,
 	dt: f32,
 	screen_height: f32 = WINDOW_HEIGHT,
 ) {
@@ -232,14 +229,6 @@ item_update :: proc(
 			item.x += item.speed * dt
 		} else {
 			item.x -= item.speed * dt
-		}
-	}
-
-	_, is_good := def.effect.(GoodItemCaught)
-	if rules.good_catch_magnet > 1 && is_good {
-		to_player := (player.x + player.width / 2) - (item.x + item.width / 2)
-		if abs(to_player) <= 2 * player.width {
-			item.x += to_player * min(rules.good_catch_magnet * dt, 1)
 		}
 	}
 }
@@ -282,7 +271,7 @@ item_draw :: proc(
 	// Use a neutral sprite for hidden items
 	item_config := items_config[ItemKind.Neutral if item.hidden else item.kind]
 
-	// Stretch on spawn (TODO: this might need to go into update not to mess with magnets and stuff)
+	// Stretch on spawn
 	scale := min(item.spawn_elapsed / 0.2, 1.0)
 	scale_w := item_config.width * scale
 	scale_h := item_config.height * scale
@@ -532,7 +521,7 @@ item_pool_update :: proc(
 			spawn_time := first_spawn_time + f64(spawn_number) * f64(rules.item_spawn_interval)
 			step_dt = f32(clamp(f64(dt) - spawn_time, 0, f64(dt)))
 		}
-		item_update(rules, player^, item, def, step_dt, screen.y)
+		item_update(item, step_dt, screen.y)
 		item.x = clamp(item.x, 0, max(0, screen.x - item.width))
 
 		hidden_until_ratio, has_hidden_rule := rules.item_hidden_until_screen_ratio.?

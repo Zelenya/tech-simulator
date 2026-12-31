@@ -183,9 +183,7 @@ modifier_apply_rules :: proc(config: GameConfig, rules: ^GameRules, modifier: Mo
 
 	#partial switch modifier {
 	case .GiveConferenceTalk:
-		rules.good_catch_margin +=
-			config.player.width * effects.give_conference_talk_margin_multiplier
-		rules.good_catch_magnet *= effects.give_conference_talk_magnet_multiplier
+		rules.preferred_combo = 3
 	case .HiringFreeze:
 		rules.item_speed *= effects.hiring_freeze_item_speed_multiplier
 		rules.item_normal_cap = u8(min(int(rules.item_normal_cap) + 1, int(rules.item_hard_cap)))
@@ -407,7 +405,7 @@ modifier_cards_load :: proc(
 		),
 		.AskForReferral     = "Preferred jobs appear about 2.5x as often",
 		.FileUnemployment   = "Gain an extra life",
-		.GiveConferenceTalk = "Good jobs about to miss you get one tug toward your paws",
+		.GiveConferenceTalk = "Preferred jobs add +3 combo instead of +1",
 		.HiringFreeze       = fmt.aprintf(
 			"Jobs fall %s, but one more can be on screen at once",
 			modifier_speed_change(effects.hiring_freeze_item_speed_multiplier),

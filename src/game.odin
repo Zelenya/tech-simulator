@@ -57,7 +57,7 @@ DIFFICULTIES := [Difficulty]DifficultyDefinition {
 }
 
 GameRules :: struct {
-	good_catch_magnet:              f32,
+	preferred_combo:                u32,
 	good_catch_margin:              f32,
 	item_speed:                     f32,
 	score_base:                     f32,
@@ -91,7 +91,7 @@ game_rules_build :: proc(
 
 	settings := DIFFICULTIES[difficulty]
 	rules := GameRules {
-		good_catch_magnet              = 1,
+		preferred_combo                = 1,
 		good_catch_margin              = 1,
 		item_speed                     = settings.item_speed,
 		score_base                     = 1,
@@ -343,7 +343,7 @@ game_resolve_item_outcome :: proc(
 		summary.preferred = rules.item_preference == outcome.item.kind
 		summary.score_multiplier = get_multiplier(rules, combo, outcome.item.kind)
 		summary.score_delta = math.round(f32(outcome.base_points) * summary.score_multiplier)
-		summary.combo_after = combo + 1
+		summary.combo_after = combo + (rules.preferred_combo if summary.preferred else 1)
 	case .CaughtBad, .MissedGood:
 		summary.combo_after = 0
 		if !rules.item_damage_immune do summary.lives_delta = -1
