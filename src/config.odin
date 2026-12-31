@@ -160,7 +160,7 @@ ModifierEffectsConfig :: ModifierEffectsConfigData(ItemKind)
 
 ModifierEffectsTuningConfig :: struct {
 	add_pet_project_catch_number:           u32,
-	ask_for_referral_weight_multiplier:     f32,
+	ask_for_referral_weight_multiplier:     int,
 	file_unemployment_lives_delta:          i8,
 	give_conference_talk_margin_multiplier: f32,
 	give_conference_talk_magnet_multiplier: f32,
@@ -188,7 +188,7 @@ ItemConfig :: struct {
 	shape:  ItemShape,
 	width:  f32,
 	height: f32,
-	weight: f32,
+	weight: int,
 	effect: CatchEffect,
 }
 
@@ -198,7 +198,7 @@ ItemConfigRaw :: struct {
 	shape:   string,
 	width:   f32,
 	height:  f32,
-	weight:  f32,
+	weight:  int,
 	is_good: bool,
 	points:  u32,
 }
@@ -677,12 +677,20 @@ parse_item_pool_config :: proc(
 		)
 	}
 
-	good_weight, bad_weight: f32
+	multiplier := effects.ask_for_referral_weight_multiplier
+	if multiplier < 1 {
+		return raw, "Ask for Referrals requires a positive integer weight multiplier"
+	}
+
+	// Prevent overflow when adding boosted weights
+	max_weight := max(int) / len(ItemKind) / multiplier
+	good_weight, bad_weight := 0, 0
 	for item in items {
-		if math.is_nan(item.weight) || math.is_inf(item.weight) || item.weight < 0 {
+		if item.weight < 0 || item.weight > max_weight {
 			return raw, fmt.tprintf(
-				"Invalid item config: weight for '%v' must be finite and non-negative",
+				"Weight for '%v' must be between 0 and %d",
 				item.kind,
+				max_weight,
 			)
 		}
 		if !item.is_good {
@@ -691,14 +699,8 @@ parse_item_pool_config :: proc(
 			good_weight += item.weight
 		}
 	}
-
-	if good_weight <= 0 || math.is_inf(good_weight) {
-		return raw,
-			"Invalid items config: weighted spawning requires a finite, positive total good-item weight"
-	}
-	if bad_weight <= 0 || math.is_inf(bad_weight) {
-		return raw,
-			"Invalid items config: weighted spawning requires a finite, positive total bad-item weight"
+	if good_weight <= 0 || bad_weight <= 0 {
+		return raw, "Good and bad items each need at least one positive weight"
 	}
 	return raw, nil
 }

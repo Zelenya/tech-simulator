@@ -35,7 +35,7 @@ ItemMovement :: enum {
 
 // TODO: Merge with item?
 ItemDef :: struct {
-	weight: f32,
+	weight: int,
 	effect: CatchEffect,
 }
 
@@ -79,10 +79,17 @@ item_outcome_is_caught :: proc(outcome: ItemOutcome) -> bool {
 	unreachable()
 }
 
+ItemWeights :: [ItemKind]int
+
+WeightedItems :: struct {
+	weights: ItemWeights,
+	total:   int,
+}
+
 ItemCatalog :: struct {
 	by_kind:           [ItemKind]ItemDef,
-	good_weight:       f32,
-	bad_weight:        f32,
+	good_items:        WeightedItems,
+	bad_items:         WeightedItems,
 	good_to_bad_ratio: f32,
 }
 
@@ -108,15 +115,15 @@ item_catalog_build :: proc(config: GameConfig, modifier_picks: []ModifierKind) -
 		modifier_apply_catalog(config.modifier_effects, preference, &catalog, modifier)
 	}
 
-	// A seeded roll must cover the same weight intervals after every rebuild.
-	for kind in ItemKind {
-		def := catalog.by_kind[kind]
+	for def, kind in catalog.by_kind {
 		switch _ in def.effect {
 		case nil, NeutralItemCaught:
 		case GoodItemCaught:
-			catalog.good_weight += def.weight
+			catalog.good_items.weights[kind] = def.weight
+			catalog.good_items.total += def.weight
 		case BadItemCaught:
-			catalog.bad_weight += def.weight
+			catalog.bad_items.weights[kind] = def.weight
+			catalog.bad_items.total += def.weight
 		}
 	}
 	return catalog
@@ -162,29 +169,29 @@ item_init :: proc(
 	}
 }
 
-pick_weighted_item_kind :: proc(items: ItemCatalog, gen: rand.Generator) -> ItemKind {
-	good := rand.float32(gen) < items.good_to_bad_ratio
-	total_weight := items.good_weight if good else items.bad_weight
-	assert(total_weight > 0)
-	r := rand.float32(gen) * total_weight
+@(private = "file")
+item_pool_pick :: proc(
+	pool: ^ItemPool,
+	catalog: ItemCatalog,
+	policy: ItemSpawnPolicy,
+) -> ItemKind {
+	// Roll twice to keep the seeded category sequence
+	gen := rand.default_random_generator(&pool.kind_random)
+	is_good := rand.float32(gen) < catalog.good_to_bad_ratio
+	category := catalog.good_items if is_good else catalog.bad_items
+	ticket := rand.int_max(category.total, gen)
 
-	first: Maybe(ItemKind)
-	for kind in ItemKind {
-		def := items.by_kind[kind]
-		switch _ in def.effect {
-		case nil, NeutralItemCaught:
-			continue
-		case GoodItemCaught:
-			if !good do continue
-		case BadItemCaught:
-			if good do continue
+	// Bonuses and oversized categories skip the bag
+	if policy == .BypassCap || category.total > ITEM_BAG_CAP {
+		for weight, kind in category.weights {
+			if ticket < weight do return kind
+			ticket -= weight
 		}
-		if first == nil do first = kind
-		r -= def.weight
-		if r <= 0 do return kind
+		unreachable()
 	}
-	// Keep the original fallback if rounding leaves a positive remainder.
-	return first.?
+
+	bag := &pool.good_bag if is_good else &pool.bad_bag
+	return item_bag_draw(bag, category.weights)
 }
 
 item_update :: proc(
@@ -351,11 +358,73 @@ get_item_color :: proc(preference: Maybe(ItemKind), item: ItemConfig) -> k2.Colo
 	return k2.WHITE
 }
 
+ITEM_BAG_CAP :: 32
+
+ItemBag :: struct {
+	random:    rand.Default_Random_State,
+	weights:   ItemWeights,
+	remaining: [dynamic; ITEM_BAG_CAP]ItemKind,
+	last:      Maybe(ItemKind),
+}
+
+@(private = "file")
+item_bag_group :: proc(weights: ItemWeights, gen: rand.Generator) -> ItemWeights {
+	bad_weights := #partial ItemWeights {
+		.Rejection      = 1,
+		.Ignore         = 1,
+		.NightmareStack = 1,
+	}
+	if weights == bad_weights do return bad_weights + bad_weights
+
+	// Each group gets two Normal, two Call and one more of either
+	if weights[.Normal] != 5 || weights[.Call] != 5 do return weights
+	group := weights - #partial ItemWeights{.Normal = 1, .Call = 1}
+	for &w in group {
+		if w % 2 != 0 do return weights
+		w /= 2
+	}
+	extra := ItemKind.Normal if rand.int_max(2, gen) == 0 else ItemKind.Call
+	group[extra] += 1
+	return group
+}
+
+@(private = "file")
+item_bag_refill :: proc(bag: ^ItemBag) {
+	gen := rand.default_random_generator(&bag.random)
+	for w, kind in item_bag_group(bag.weights, gen) {
+		for _ in 0 ..< w do append(&bag.remaining, kind)
+	}
+
+	rand.shuffle(bag.remaining[:], gen)
+}
+
+@(private = "file")
+item_bag_draw :: proc(bag: ^ItemBag, weights: ItemWeights) -> ItemKind {
+	if bag.weights != weights {
+		bag.weights = weights
+		clear(&bag.remaining)
+	}
+	if len(bag.remaining) == 0 do item_bag_refill(bag)
+
+	index := 0
+	for kind, i in bag.remaining {
+		if kind != bag.last {
+			index = i
+			break
+		}
+	}
+	kind := bag.remaining[index]
+	ordered_remove(&bag.remaining, index)
+	bag.last = kind
+	return kind
+}
+
 ItemPool :: struct {
-	items:          [dynamic]Item,
-	normal_active:  u8,
-	spawn_cooldown: f64,
-	kind_random:    rand.Default_Random_State,
+	items:             [dynamic]Item,
+	normal_active:     u8,
+	spawn_cooldown:    f64,
+	kind_random:       rand.Default_Random_State,
+	good_bag, bad_bag: ItemBag,
 }
 
 item_pool_init :: proc(
@@ -364,11 +433,15 @@ item_pool_init :: proc(
 	spawn_cooldown: f32,
 	seed: u32,
 ) -> ItemPool {
+	GOOD_STREAM :: 2 << 32
+	BAD_STREAM :: 3 << 32
 	return ItemPool {
 		items = make([dynamic]Item, 0, hard_cap, allocator),
 		normal_active = 0,
 		spawn_cooldown = f64(spawn_cooldown),
 		kind_random = rand.create(u64(seed)),
+		good_bag = {random = rand.create(u64(seed) | GOOD_STREAM)},
+		bad_bag = {random = rand.create(u64(seed) | BAD_STREAM)},
 	}
 }
 
@@ -413,19 +486,10 @@ item_pool_try_spawn :: proc(
 	policy: ItemSpawnPolicy,
 	screen_x: f32,
 ) -> bool {
-	// TODO: If we switch to pre-allocated limited array we won't need this
-	// Everyone respects the hard cap
-	if len(item_pool.items) >= int(rules.item_hard_cap) {
-		return false
-	}
+	if len(item_pool.items) >= int(rules.item_hard_cap) do return false
+	if policy == .Normal && item_pool.normal_active >= rules.item_normal_cap do return false
 
-	// Normal spawns respect the normal cap, special/modifiers don't
-	if policy == .Normal && item_pool.normal_active >= rules.item_normal_cap {
-		return false
-	}
-
-	gen := rand.default_random_generator(&item_pool.kind_random)
-	kind := item_kind.? or_else pick_weighted_item_kind(item_catalog, gen)
+	kind := item_kind.? or_else item_pool_pick(item_pool, item_catalog, policy)
 	item := item_init(items_config[kind], rules, kind, policy, screen_x)
 	append(&item_pool.items, item)
 

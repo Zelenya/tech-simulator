@@ -83,14 +83,15 @@ item_pool_spawn_caps_only_normal_items :: proc(t: ^testing.T) {
 
 @(test)
 normal_spawns_keep_their_timing_across_a_long_frame :: proc(t: ^testing.T) {
-	catalog := game.ItemCatalog {
-		good_weight       = 1,
-		good_to_bad_ratio = 1,
-	}
-	catalog.by_kind[.Normal] = {
+	config: game.GameConfig
+	config.item_pool.good_to_bad_ratio = 1
+	config.items = make(map[game.ItemKind]game.ItemConfig)
+	defer delete(config.items)
+	config.items[.Normal] = {
 		weight = 1,
 		effect = game.GoodItemCaught{},
 	}
+	catalog := game.item_catalog_build(config, nil)
 
 	rules := game.GameRules {
 		item_spawn_interval = 0.5,

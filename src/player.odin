@@ -249,15 +249,11 @@ player_hitboxes :: proc(player: Player) -> (head, body: k2.Rect) {
 	return to_screen(player, head), to_screen(player, body)
 }
 
-player_frame_rect :: proc(sprite: k2.Texture, frame: PlayerFrame) -> k2.Rect {
-	source := k2.get_texture_rect(sprite)
-	source.w /= len(PlayerFrame)
-	source.x = f32(frame) * source.w
-	return source
-}
-
 player_draw :: proc(player: Player, config: PlayerConfig) {
-	source := player_frame_rect(config.sprite, player_frame(player))
+	source := k2.get_texture_rect(config.sprite)
+	source.w /= len(PlayerFrame)
+	source.x = f32(player_frame(player)) * source.w
+
 	player_box := player_bounds(player)
 	player_draw_shadow(player_box, player.width / source.w)
 

@@ -146,7 +146,7 @@ effects_on_item_outcome :: proc(
 	case .CaughtGood:
 		k2.play_sound(config.sounds.by_kind[.CatchGood])
 		popup := outcome.catch_point - {0, 10}
-		effects_floating_text_spawn(&effects.floating_texts, popup, u32(summary.score_delta))
+		effects_floating_text_spawn(&effects.floating_texts, popup, summary)
 	case .CaughtBad:
 		k2.play_sound(config.sounds.by_kind[.CatchBad])
 		effects_bad_catch_burst(config.effects, &effects.particle_pool, outcome.catch_point)
@@ -212,6 +212,7 @@ effects_draw_foreground :: proc(config: GameConfig, rules: GameRules, effects: E
 FloatingText :: struct {
 	x, y:    f32,
 	points:  u32,
+	color:   k2.Color,
 	elapsed: f32,
 	active:  bool,
 }
@@ -233,13 +234,14 @@ effects_floating_text_pool_update :: proc(
 effects_floating_text_spawn :: proc(
 	floating_text_pool: ^[FLOATING_TEXT_CAP]FloatingText,
 	pos: k2.Vec2,
-	points: u32,
+	summary: ItemOutcomeSummary,
 ) {
 	for &spot in floating_text_pool {
 		if !spot.active {
 			spot.x = pos.x
 			spot.y = pos.y
-			spot.points = points
+			spot.points = u32(summary.score_delta)
+			spot.color = k2.LIGHT_PURPLE if summary.preferred else PAPER_WHITE
 			spot.elapsed = 0
 			spot.active = true
 			return
@@ -269,7 +271,7 @@ effects_floating_text_draw :: proc(config: EffectsConfig, popup: FloatingText, f
 	for offset in offsets {
 		k2.draw_text(text, position + offset * OUTLINE, size, outline, font)
 	}
-	k2.draw_text(text, position, size, color_scale_alpha(PAPER_WHITE, alpha), font)
+	k2.draw_text(text, position, size, color_scale_alpha(popup.color, alpha), font)
 }
 
 effects_flash_update :: proc(effects: ^Effects, dt: f32) {

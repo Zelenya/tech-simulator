@@ -312,6 +312,11 @@ wave_next :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind)
 	append(&session.modifier_picks, modifier)
 	game_session_rebuild(config, session)
 	modifier_activate(config.modifier_effects, &session.modifiers, modifier, session.lives)
+
+	preference, picked := modifier_preference(config.modifier_effects, modifier).?
+	if picked && session.item_catalog.good_items.weights[preference] > 0 {
+		queue.push_back(&session.modifiers.pending_actions, SpawnItemAction{preference})
+	}
 }
 
 ModifierCard :: struct {
@@ -404,7 +409,7 @@ modifier_cards_load :: proc(
 		.FileUnemployment   = "Gain an extra life",
 		.GiveConferenceTalk = "Good jobs about to miss you get one tug toward your paws",
 		.HiringFreeze       = fmt.aprintf(
-			"Jobs fall %s",
+			"Jobs fall %s, but one more can be on screen at once",
 			modifier_speed_change(effects.hiring_freeze_item_speed_multiplier),
 		),
 		.Burnout            = fmt.aprintf(

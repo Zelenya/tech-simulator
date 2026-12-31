@@ -77,6 +77,7 @@ GameRules :: struct {
 ItemOutcomeSummary :: struct {
 	score_delta:      f32,
 	score_multiplier: f32,
+	preferred:        bool,
 	combo_after:      u32,
 	lives_delta:      i8,
 }
@@ -339,6 +340,7 @@ game_resolve_item_outcome :: proc(
 
 	switch outcome.kind {
 	case .CaughtGood:
+		summary.preferred = rules.item_preference == outcome.item.kind
 		summary.score_multiplier = get_multiplier(rules, combo, outcome.item.kind)
 		summary.score_delta = math.round(f32(outcome.base_points) * summary.score_multiplier)
 		summary.combo_after = combo + 1
@@ -435,7 +437,11 @@ format_score :: proc(score: u32) -> string {
 	return fmt.tprintf("%s,%03d", format_score(score / 1000), score % 1000)
 }
 
-game_preview_draw :: proc(config: GameConfig, background: BackgroundLayout, difficulty: Difficulty) {
+game_preview_draw :: proc(
+	config: GameConfig,
+	background: BackgroundLayout,
+	difficulty: Difficulty,
+) {
 	screen := game_screen_size()
 	game_background_draw(config, background, 0)
 	combo_bar_draw(screen.x, config.hud.margin, config.fonts.by_kind[.P].font, 0, 0)
