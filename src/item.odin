@@ -35,6 +35,7 @@ ItemMovement :: enum {
 
 // TODO: Merge with item?
 ItemDef :: struct {
+	shape:  ItemShape,
 	weight: int,
 	effect: CatchEffect,
 }
@@ -100,6 +101,7 @@ item_catalog_build :: proc(config: GameConfig, modifier_picks: []ModifierKind) -
 	}
 	for kind, item in config.items {
 		catalog.by_kind[kind] = ItemDef {
+			shape = item.shape,
 			weight = item.weight,
 			effect = item.effect,
 		}
@@ -587,8 +589,8 @@ item_try_catch :: proc(
 	contact: Maybe(k2.Vec2)
 	if _, is_bad := def.effect.(BadItemCaught); is_bad {
 		head, body := player_hitboxes(player^)
-		contact = item_contact(head, start, item)
-		if contact == nil do contact = item_contact(body, start, item)
+		contact = item_contact(head, start, item, shape = def.shape)
+		if contact == nil do contact = item_contact(body, start, item, shape = def.shape)
 	} else {
 		_, is_good := def.effect.(GoodItemCaught)
 		margin := good_margin if is_good else 0
@@ -599,13 +601,21 @@ item_try_catch :: proc(
 }
 
 @(private = "file")
-item_contact :: proc(box: k2.Rect, start: k2.Vec2, item: Item, margin: f32 = 0) -> Maybe(k2.Vec2) {
+item_contact :: proc(
+	box: k2.Rect,
+	start: k2.Vec2,
+	item: Item,
+	margin: f32 = 0,
+	shape: ItemShape = .Rect,
+) -> Maybe(k2.Vec2) {
 	// Need to check horizontal and vertical overlap at the same time
 	player_min := k2.Vec2{box.x, box.y}
 	player_max := player_min + {box.w, box.h}
 	item_size := k2.Vec2{item.width, item.height}
-	lower := player_min - item_size - margin
-	upper := player_max + margin
+	// Give circular items a more forgiving hitbox on all four sides
+	inset := item_size * 0.1 if shape == .Circle else k2.Vec2{}
+	lower := player_min - item_size - margin + inset
+	upper := player_max + margin - inset
 
 	// Check the entire movement
 	movement := k2.Vec2{item.x, item.y} - start
@@ -625,8 +635,8 @@ item_contact :: proc(box: k2.Rect, start: k2.Vec2, item: Item, margin: f32 = 0) 
 
 	// Calculate the contact point
 	impact := start + movement * enter
-	near := linalg.clamp(impact, player_min, player_max)
-	far := linalg.clamp(impact + item_size, player_min, player_max)
+	near := linalg.clamp(impact + inset, player_min, player_max)
+	far := linalg.clamp(impact + item_size - inset, player_min, player_max)
 	return (near + far) / 2
 }
 
