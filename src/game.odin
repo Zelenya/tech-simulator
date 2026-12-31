@@ -144,7 +144,7 @@ Session :: struct {
 	wave_timer:     f64,
 	ai_deferred:    bool,
 	elapsed_time:   f64,
-	tutorial_timer: f32,
+	tutorial:       Tutorial,
 }
 
 game_init :: proc(
@@ -256,7 +256,7 @@ game_update :: proc(config: GameConfig, session: ^Session, frame_time: f32) -> G
 	session.wave_timer += active
 	session.elapsed_time += active
 	dt := f32(active)
-	session.tutorial_timer = max(0, session.tutorial_timer - dt)
+	session.tutorial.time_left = max(0, session.tutorial.time_left - dt)
 
 	lives_before := session.lives
 	if dt > 0 do game_update_field(config, session, screen, dt)
@@ -443,7 +443,7 @@ game_preview_draw :: proc(
 	difficulty: Difficulty,
 ) {
 	screen := game_screen_size()
-	game_background_draw(config, background, 0)
+	game_background_draw(config, background)
 	combo_bar_draw(screen.x, config.hud.margin, config.fonts.by_kind[.P].font, 0, 0)
 	player_draw(player_init(config.player), config.player)
 	effects_hearts_draw(config.hud, DIFFICULTIES[difficulty].lives)
@@ -458,7 +458,7 @@ game_draw :: proc(config: GameConfig, background: BackgroundLayout, session: Ses
 	hud_font := config.fonts.by_kind[.P].font
 	margin := config.hud.margin
 
-	game_background_draw(config, background, session.tutorial_timer)
+	game_background_draw(config, background, session.tutorial)
 	ripple_left := max(0, session.effects.combo_ripple_until - f32(session.elapsed_time))
 	combo_bar_draw(screen.x, margin, hud_font, session.combo, ripple_left)
 	effects_draw_floor(session.effects)
@@ -581,7 +581,7 @@ game_background_layout :: proc(
 	return
 }
 
-game_background_draw :: proc(config: GameConfig, layout: BackgroundLayout, tutorial_timer: f32) {
+game_background_draw :: proc(config: GameConfig, layout: BackgroundLayout, tutorial: Tutorial = {}) {
 	screen := game_screen_size()
 	floor := config.background.pieces[.Floor]
 	wall := config.background.pieces[.Wall]
@@ -620,18 +620,39 @@ game_background_draw :: proc(config: GameConfig, layout: BackgroundLayout, tutor
 	}
 	board := layout.board
 	k2.draw_texture_fit(whiteboard.sprite, k2.get_texture_rect(whiteboard.sprite), board)
-	if tutorial_timer > 0 do game_tutorial_draw(board, config.fonts.by_kind[.P], tutorial_timer)
+	if tutorial.time_left > 0 do game_tutorial_draw(board, config.fonts.by_kind[.P], tutorial)
+}
+
+Tutorial :: struct {
+	index:     int,
+	time_left: f32,
+}
+
+TutorialLine :: struct {
+	label: string,
+	ink:   k2.Color,
+}
+
+TUTORIALS := [?][2]TutorialLine {
+	{{"Catch green.", FOREST}, {"Dodge red.", BROWN}},
+	{{"Mouse or arrows to move.", INDIGO}, {"Shift + arrows to run.", INDIGO}},
+	{{"We're a family.", INDIGO}, {"Run.", RED}},
+	{{"Work-life balance.", INDIGO}, {"Pick one.", RED}},
 }
 
 @(private = "file")
-game_tutorial_draw :: proc(board: k2.Rect, font_config: FontConfig, time_left: f32) {
-	opacity := min(1, time_left / TUTORIAL_FADE_DURATION)
-	text_size := board.h / 4 // TODO: Need to do smarter wrap here
+game_tutorial_draw :: proc(board: k2.Rect, font_config: FontConfig, tutorial: Tutorial) {
+	opacity := min(1, tutorial.time_left / TUTORIAL_FADE_DURATION)
+	lines := TUTORIALS[tutorial.index]
+	text_size := board.h / 4
+	// Fit both lines at the same size inside the whiteboard frame
+	available := board.w - 48
+	for line in lines {
+		width := k2.measure_text(line.label, text_size, font_config.font).x
+		if width > available do text_size = math.floor(text_size * available / width)
+	}
+
 	center := k2.rect_center(board)
-	lines := [?]struct {
-		label: string,
-		ink:   k2.Color,
-	}{{"Catch green.", k2.DARK_GREEN}, {"Dodge red.", k2.DARK_RED}}
 	for line, i in lines {
 		line_center := center + k2.Vec2{0, (f32(i) - 0.5) * text_size * 1.3}
 		pos := line_center - k2.measure_text(line.label, text_size, font_config.font) / 2

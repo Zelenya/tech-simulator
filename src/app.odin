@@ -11,6 +11,7 @@ AppState :: struct {
 	background: BackgroundLayout,
 	session:    Session,
 	best_score: Maybe(u32),
+	next_tip:   int,
 }
 
 PlayingScreen :: struct {}
@@ -253,7 +254,10 @@ app_frame :: proc(
 			free_all(allocator)
 			app.overlay = nil
 			run := game_init(allocator, config, choice)
-			run.tutorial_timer = TUTORIAL_DURATION
+			run.tutorial = Tutorial{index = app.next_tip, time_left = TUTORIAL_DURATION}
+			// Show the rules and controls once per launch, then alternate the jokes.
+			app.next_tip += 1
+			if app.next_tip == len(TUTORIALS) do app.next_tip = 2
 			app_begin_session(app, config, run)
 		} else if escape {
 			app_return_to_menu(app, allocator)
@@ -302,7 +306,7 @@ app_frame :: proc(
 app_draw_menu_backdrop :: proc(app: ^AppState, config: GameConfig, dt: f32) {
 	switch &scene in app.scene {
 	case TitleMenuState, GameOverMenuState:
-		game_background_draw(config, app.background, 0)
+		game_background_draw(config, app.background)
 		if title, ok := &app.scene.(TitleMenuState); ok && app.overlay == nil {
 			menu_title_draw_papers(config, &title.papers, dt)
 		}
