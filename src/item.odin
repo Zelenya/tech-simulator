@@ -101,7 +101,7 @@ item_catalog_build :: proc(config: GameConfig, modifier_picks: []ModifierKind) -
 	}
 	for kind, item in config.items {
 		catalog.by_kind[kind] = ItemDef {
-			shape = item.shape,
+			shape  = item.shape,
 			weight = item.weight,
 			effect = item.effect,
 		}
@@ -136,11 +136,13 @@ ItemSpawnPolicy :: enum {
 	BypassCap,
 }
 
+ZIGZAG_TURN_SECONDS :: 0.1
+
 Item :: struct {
 	x, y:          f32,
+	spawn_x:       f32,
 	width, height: f32,
 	speed:         f32,
-	// TODO: This needs state
 	movement:      ItemMovement,
 	kind:          ItemKind,
 	spawn_policy:  ItemSpawnPolicy,
@@ -157,8 +159,14 @@ item_init :: proc(
 ) -> Item {
 	_, starts_hidden := rules.item_hidden_until_screen_ratio.?
 
+	max_x := screen_x - config.width
+	if rules.item_movement == .ErraticMotion {
+		max_x -= rules.item_speed * ZIGZAG_TURN_SECONDS
+	}
+	spawn_x := rand.float32_range(0, max(0, max_x))
 	return Item {
-		x = rand.float32_range(0, max(0, screen_x - config.width)),
+		x = spawn_x,
+		spawn_x = spawn_x,
 		y = -config.height,
 		width = config.width,
 		height = config.height,
@@ -196,15 +204,9 @@ item_pool_pick :: proc(
 	return item_bag_draw(bag, category.weights)
 }
 
-item_update :: proc(
-	item: ^Item,
-	dt: f32,
-	screen_height: f32 = WINDOW_HEIGHT,
-) {
+item_update :: proc(item: ^Item, dt: f32, screen_height: f32 = WINDOW_HEIGHT) {
 	item.spawn_elapsed += dt
 
-	// TODO: This is way to crud, just testing
-	// Those will need some state and better movement shapes
 	switch item.movement {
 	case .Normal:
 		item.y += item.speed * dt
@@ -225,11 +227,9 @@ item_update :: proc(
 		}
 	case .ErraticMotion:
 		item.y += item.speed * dt
-		if int(item.spawn_elapsed * 10) % 2 == 0 {
-			item.x += item.speed * dt
-		} else {
-			item.x -= item.speed * dt
-		}
+		// The absolute remainder is the distance to the nearest cycle boundary (a triangle wave)
+		offset := abs(math.remainder(item.spawn_elapsed, 2 * ZIGZAG_TURN_SECONDS))
+		item.x = item.spawn_x + item.speed * offset
 	}
 }
 
