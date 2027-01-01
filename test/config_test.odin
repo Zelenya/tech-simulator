@@ -22,7 +22,12 @@ game_config_and_assets_load :: proc(t: ^testing.T) {
 
 	for sound in game.SOUND_NAMES do check(t, "sounds", sound, "wav")
 	for piece in config.background {
-		testing.expectf(t, piece.width > 0 && piece.height > 0, "Invalid dimensions for %s", piece.name)
+		testing.expectf(
+			t,
+			piece.width > 0 && piece.height > 0,
+			"Invalid dimensions for %s",
+			piece.name,
+		)
 		check(t, "sprites", piece.name, "png")
 	}
 	for font in config.fonts do testing.expect(t, font.size > 0)
@@ -85,7 +90,14 @@ config_invalid_values :: proc(t: ^testing.T) {
 	items := root["items"].(json.Object)
 	waves := root["waves"].(json.Array)
 	item := items["normal"].(json.Object)
-	cases := []struct {obj: json.Object, key: string, bad: json.Value, expected: string} {
+	costly := make(json.Array, 1, context.temp_allocator)
+	costly[0] = "LowerQualityBar"
+	cases := []struct {
+		obj:      json.Object,
+		key:      string,
+		bad:      json.Value,
+		expected: string,
+	} {
 		{root, "item_pool", false, "game_config.item_pool: expected object"},
 		{root, "items", json.Array{}, "game_config.items: expected object"},
 		{item, "weight", json.Null(nil), "items.normal.weight: value must not be null"},
@@ -95,6 +107,8 @@ config_invalid_values :: proc(t: ^testing.T) {
 		{item, "weight", json.Integer(-1), "Weight for"},
 		{item, "weight", json.Integer(max(int)), "Weight for"},
 		{waves[0].(json.Object), "duration", json.Integer(0), "waves[0].duration"},
+		{waves[0].(json.Object), "modifiers", json.Array{}, "no choice available at one life"},
+		{waves[0].(json.Object), "modifiers", costly, "no choice available at one life"},
 		{waves[1].(json.Object), "spawn_multiplier", json.Integer(0), "Invalid spawn interval"},
 	}
 	for &c in cases {
@@ -103,12 +117,22 @@ config_invalid_values :: proc(t: ^testing.T) {
 		_, issue := game.parse_game_config(root, context.temp_allocator)
 		c.obj[c.key] = saved
 		message, failed := issue.?
-		testing.expectf(t, failed && strings.contains(message, c.expected), "Expected %s, got %v", c.expected, issue)
+		testing.expectf(
+			t,
+			failed && strings.contains(message, c.expected),
+			"Expected %s, got %v",
+			c.expected,
+			issue,
+		)
 	}
 
 	item["sprite"] = "replacement"
 	_, extra := game.parse_game_config(root, context.temp_allocator)
-	testing.expect(t, extra == "Invalid game_config.items.normal.sprite: only weight and points are configurable")
+	testing.expect(
+		t,
+		extra ==
+		"Invalid game_config.items.normal.sprite: only weight and points are configurable",
+	)
 	delete_key(&item, "sprite")
 
 	names := waves[0].(json.Object)["modifiers"].(json.Array)
@@ -147,7 +171,11 @@ config_preserves_values :: proc(t: ^testing.T) {
 	pool["good_to_bad_ratio"] = json.Float(0.25)
 	config, issue := game.parse_game_config(root, context.temp_allocator)
 	if !testing.expectf(t, issue == nil, "%v", issue) do return
-	testing.expect(t, config.items[.Normal].weight == 7 && config.items[.Normal].effect == game.GoodItemCaught{points = 125})
+	testing.expect(
+		t,
+		config.items[.Normal].weight == 7 &&
+		config.items[.Normal].effect == game.GoodItemCaught{points = 125},
+	)
 	testing.expect(t, config.items[.Call].effect == game.NeutralItemCaught{})
 	testing.expect(t, config.items[.Rejection].effect == game.BadItemCaught{})
 	testing.expect(t, config.item_pool.hard_cap == 0 && config.item_pool.good_to_bad_ratio == 0.25)

@@ -266,19 +266,10 @@ app_frame :: proc(
 		}
 
 	case WaveMenu(ModifierKind):
-		if len(scene.cards) == 0 {
-			// Count the wave as completed without applying a modifier.
-			append(&session.modifier_picks, ModifierKind.Continue)
-			game_session_rebuild(config, session)
-			session.wave_timer = 0
-			session.ai_deferred = false
-			app.scene = PlayingScreen{}
-			return .KeepRunning
-		}
 		choice, picked := wave_menu_update(&scene, config.sounds, dt).?
 		wave_menu_draw_cards(config, scene)
 		if picked {
-			wave_next(config, session, choice)
+			game_resolve_wave(config, session, choice)
 			app.scene = PlayingScreen{}
 		}
 

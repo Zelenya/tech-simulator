@@ -149,7 +149,6 @@ modifiers_on_item_outcome :: proc(
 	}
 }
 
-// TODO: Split enum?
 ModifierKind :: enum {
 	// Preferences:
 	Prestige,
@@ -275,7 +274,12 @@ modifier_apply_catalog :: proc(
 	}
 }
 
-modifier_activate :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind, lives: i8) {
+modifier_activate :: proc(
+	modifiers: ^ModifierSystem,
+	modifier: ModifierKind,
+	lives: i8,
+	good_weights: ItemWeights,
+) {
 	// Ongoing behavior
 	modifier_runtime_init(modifiers, modifier, lives)
 	// One-off effects
@@ -284,6 +288,11 @@ modifier_activate :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind, li
 		modifier_queue_live_change(modifiers, FILE_UNEMPLOYMENT_LIVES_DELTA)
 	case .LowerQualityBar:
 		modifier_queue_live_change(modifiers, LOWER_QUALITY_BAR_LIVES_DELTA)
+	}
+
+	preference, changes_preference := modifier_preference(modifier).?
+	if changes_preference && good_weights[preference] > 0 {
+		queue.push_back(&modifiers.pending_actions, SpawnItemAction{preference})
 	}
 }
 
@@ -299,35 +308,19 @@ modifier_runtime_init :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind
 	}
 }
 
+modifier_available :: proc(kind: ModifierKind, lives: i8) -> bool {
+	return kind != .LowerQualityBar || lives + LOWER_QUALITY_BAR_LIVES_DELTA > 0
+}
+
 modifiers_pick :: proc(config: GameConfig, wave: int, lives: i8) -> []ModifierKind {
 	for_wave := config.waves[wave].modifiers
 	options := make([dynamic]ModifierKind, 0, len(for_wave), context.temp_allocator)
-	lives_after_lower_quality_bar := lives + LOWER_QUALITY_BAR_LIVES_DELTA
 	for kind in for_wave {
-		// This is a special case: the modifier costs a life, but shouldn't take the last one
-		if kind == .LowerQualityBar && lives_after_lower_quality_bar <= 0 do continue
-		append(&options, kind)
+		if modifier_available(kind, lives) do append(&options, kind)
 	}
 	if len(options) < 3 do return options[:]
 	rand.shuffle(options[:])
 	return options[:3]
-}
-
-wave_next :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind) {
-	session.wave_timer = 0
-	// A deferral reopens the same picker without replaying any picks or effects.
-	session.ai_deferred = modifier == .Continue
-	if session.ai_deferred do return
-
-	// Record selection, rebuild persistent rules and catalog, update current runtime state
-	append(&session.modifier_picks, modifier)
-	game_session_rebuild(config, session)
-	modifier_activate(&session.modifiers, modifier, session.lives)
-
-	preference, picked := modifier_preference(modifier).?
-	if picked && session.item_catalog.good_items.weights[preference] > 0 {
-		queue.push_back(&session.modifiers.pending_actions, SpawnItemAction{preference})
-	}
 }
 
 ModifierCard :: struct {

@@ -224,6 +224,21 @@ game_session_rebuild :: proc(config: GameConfig, session: ^Session) {
 	if session.rules.final_mode do ai_players_init(config.player, session.ai_players[:])
 }
 
+game_resolve_wave :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind) {
+	session.wave_timer = 0
+	session.ai_deferred = modifier == .Continue
+	if session.ai_deferred do return
+
+	append(&session.modifier_picks, modifier)
+	game_session_rebuild(config, session)
+	modifier_activate(
+		&session.modifiers,
+		modifier,
+		session.lives,
+		session.item_catalog.good_items.weights,
+	)
+}
+
 GameUpdateResult :: enum {
 	Continue,
 	ChooseModifier,

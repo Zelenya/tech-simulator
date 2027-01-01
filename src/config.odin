@@ -485,10 +485,7 @@ read_waves :: proc(
 		wave.duration = required(obj, "duration", f32) or_return
 		modifiers := required(obj, "modifiers", json.Array) or_return
 
-		if i < len(array) - 1 {
-			if wave.duration <= 0 do return nil, fmt.tprintf("Invalid %v.duration: expected positive duration", obj.path)
-			if len(modifiers) == 0 do return nil, fmt.tprintf("Invalid %v: wave has no modifiers", obj.path)
-		}
+		has_choice_at_one_life := false
 		wave.modifiers = make([]ModifierKind, len(modifiers), allocator)
 		for item, j in modifiers {
 			name, valid := item.(string)
@@ -496,6 +493,16 @@ read_waves :: proc(
 			kind, known := reflect.enum_from_name(ModifierKind, name)
 			if !known do return nil, fmt.tprintf("Invalid %v.modifiers[%v]: unknown modifier '%v'", obj.path, j, name)
 			wave.modifiers[j] = kind
+			if modifier_available(kind, 1) do has_choice_at_one_life = true
+		}
+		if i < len(array) - 1 {
+			if wave.duration <= 0 do return nil, fmt.tprintf("Invalid %v.duration: expected positive duration", obj.path)
+			if !has_choice_at_one_life {
+				return nil, fmt.tprintf(
+					"Invalid %v.modifiers: no choice available at one life",
+					obj.path,
+				)
+			}
 		}
 	}
 	for difficulty, kind in DIFFICULTIES {
