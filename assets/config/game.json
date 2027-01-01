@@ -40,7 +40,7 @@
       "duration": 30,
       "modifiers": [
         "Burnout",
-        "LeetCodeGrind",
+        "RecruiterSpam",
         "LowerQualityBar",
         "TightenCV",
         "SprayAndPray"
@@ -54,7 +54,7 @@
         "AutomatePipeline",
         "BlindApplication",
         "GiveUp",
-        "RecruiterSpam",
+        "LeetCodeGrind",
         "ImposterSyndrome"
       ]
     },

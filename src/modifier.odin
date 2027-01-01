@@ -446,9 +446,9 @@ modifier_cards_load :: proc(
 			RECRUITER_SPAWN_TIMER,
 		),
 		.ImposterSyndrome   = "Hide your total score",
-		.AIMode             = "Three agents help you catch good and bad jobs",
+		.AIMode             = "Singularity! Three agents catch good and bad jobs with you.",
 		.Continue           = fmt.aprintf(
-			"Don't go agentic yet, but we'll ask again in %g seconds",
+			"Don't go agentic yet, but we'll ask again in %g seconds.",
 			CONTINUE_TIMER,
 		),
 	}

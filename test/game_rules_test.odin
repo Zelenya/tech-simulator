@@ -16,7 +16,7 @@ game_rules_rebuild_replays_rules_without_compounding :: proc(t: ^testing.T) {
 	config: game.GameConfig
 	config.waves = waves[:]
 
-	picks := [4]game.ModifierKind{.HiringFreeze, .Burnout, .LeetCodeGrind, .AutomatePipeline}
+	picks := [4]game.ModifierKind{.RemoteWork, .HiringFreeze, .Burnout, .AutomatePipeline}
 
 	first := game.game_rules_build(config, game.Difficulty.Easy, picks[:])
 
