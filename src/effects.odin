@@ -320,7 +320,6 @@ effects_item_flash_draw :: proc(
 	flashing_item: ItemFlash,
 ) {
 	flashing := int(flashing_item.elapsed * effects_config.flashing_speed) % 2 == 0
-	// TOOD: This is a bit weird
 	item_draw(items_config, rules, flashing_item.item, flashing)
 }
 
