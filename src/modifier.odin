@@ -438,7 +438,7 @@ modifier_cards_load :: proc(
 			modifier_percent_change(effects.spray_and_pray_ratio_multiplier),
 			modifier_round_multiplier(1 / effects.spray_and_pray_score_base_divisor),
 		),
-		.AutomatePipeline   = "Jobs fall fast at first, then slow down",
+		.AutomatePipeline   = "Jobs alternate between falling at 2x speed and freezing in place",
 		.BlindApplication   = "All jobs look the same at first, they uncover partway down",
 		.GiveUp             = fmt.aprintf(
 			"No item damage. Lose a heart every %gs.",

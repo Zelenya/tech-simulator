@@ -204,27 +204,18 @@ item_pool_pick :: proc(
 	return item_bag_draw(bag, category.weights)
 }
 
-item_update :: proc(item: ^Item, dt: f32, screen_height: f32 = WINDOW_HEIGHT) {
+item_update :: proc(item: ^Item, dt: f32) {
 	item.spawn_elapsed += dt
 
 	switch item.movement {
 	case .Normal:
 		item.y += item.speed * dt
 	case .MixedSpeed:
-		FAST :: 1.5
-		SLOW :: 0.75
-		slowdown_lane := screen_height / 3
-		fast_step := item.speed * FAST * dt
-		to_slowdown := max(0, slowdown_lane - (item.y + item.height / 2))
-		// Check if we are going to pass the lane
-		if fast_step < to_slowdown {
-			item.y += fast_step
-		} else {
-			// Upto the lane we move fast, after - slow
-			item.y += to_slowdown + (fast_step - to_slowdown) * (SLOW / FAST)
-			item.speed *= SLOW
-			item.movement = .Normal
-		}
+		CYCLE_SECONDS :: 0.5
+		t := item.spawn_elapsed
+		// Adding the triangle wave doubles the fall speed for half a cycle, then cancels it.
+		pulse := abs(math.remainder(t, CYCLE_SECONDS))
+		item.y = -item.height + item.speed * (t + pulse)
 	case .ErraticMotion:
 		item.y += item.speed * dt
 		// The absolute remainder is the distance to the nearest cycle boundary (a triangle wave)
@@ -521,7 +512,7 @@ item_pool_update :: proc(
 			spawn_time := first_spawn_time + f64(spawn_number) * f64(rules.item_spawn_interval)
 			step_dt = f32(clamp(f64(dt) - spawn_time, 0, f64(dt)))
 		}
-		item_update(item, step_dt, screen.y)
+		item_update(item, step_dt)
 		item.x = clamp(item.x, 0, max(0, screen.x - item.width))
 
 		hidden_until_ratio, has_hidden_rule := rules.item_hidden_until_screen_ratio.?
