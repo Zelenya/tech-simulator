@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-OUT=bin/desktop/cvcatcher
+OUT=bin/desktop/job-hunt-simulator
 mkdir -p bin/desktop
 
 case "${1:-run}" in

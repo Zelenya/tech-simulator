@@ -214,7 +214,6 @@ effects_draw_foreground :: proc(config: GameConfig, rules: GameRules, effects: E
 	}
 }
 
-// TODO: Might need to do floating hearts too
 FloatingText :: struct {
 	x, y:    f32,
 	points:  u32,

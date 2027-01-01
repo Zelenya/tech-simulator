@@ -2,6 +2,7 @@ package game
 
 import k2 "../karl2d"
 import "base:runtime"
+@(require) import "core:log"
 @(require) import "core:sys/wasm/js"
 
 DESKTOP_DEBUG :: ODIN_DEBUG && ODIN_OS != .JS
@@ -15,6 +16,11 @@ game: struct {
 }
 
 main :: proc() {
+	when !ODIN_DEBUG && ODIN_OS != .JS {
+		context.logger = log.create_console_logger(.Info)
+		defer log.destroy_console_logger(context.logger)
+	}
+
 	init()
 	defer shutdown()
 	for step() {}
