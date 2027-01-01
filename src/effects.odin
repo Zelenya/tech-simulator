@@ -10,6 +10,9 @@ import "core:math/rand"
 @(private = "file")
 FLOATING_TEXT_CAP :: 16
 
+@(private = "file")
+PARTICLE_CAP :: 96
+
 HitFeedback :: struct {
 	shake_is_active: bool,
 	shake_elapsed:   f32,
@@ -26,6 +29,7 @@ Effects :: struct {
 	item_flashes:       [dynamic]ItemFlash,
 	floating_texts:     [FLOATING_TEXT_CAP]FloatingText,
 	particle_pool:      [dynamic]Particle,
+	particle_random:    rand.Default_Random_State,
 	floor_debris:       FloorDebris,
 }
 
@@ -35,16 +39,17 @@ ItemFlash :: struct {
 }
 
 // TODO: Also needs better pools
-effects_init :: proc(allocator: runtime.Allocator, config: EffectsConfig) -> Effects {
+effects_init :: proc(allocator: runtime.Allocator, seed: u32) -> Effects {
 	// TODO: Pass active from difficulty config + dust (lifetime vs timer)
-	max_particles := 5 * (config.particle_count + config.dust_particle_count) + 20
-
+	// Dropping particles must not change item positions or AI decisions.
+	PARTICLE_STREAM :: 4 << 32
 	return Effects {
 		item_flashes = make([dynamic]ItemFlash, 0, 16, allocator),
-		particle_pool = make([dynamic]Particle, 0, max_particles, allocator),
+		particle_pool = make([dynamic]Particle, 0, PARTICLE_CAP, allocator),
+		particle_random = rand.create(u64(seed) | PARTICLE_STREAM),
 		floor_debris = {
 			pieces = make([dynamic]FloorPiece, 0, FLOOR_DEBRIS_CAP, allocator),
-			random = rand.create(u64(FLOOR_DEBRIS_CAP)),
+			random = rand.create(256), // Keep the debris sequence independent of pool size
 		},
 	}
 }
@@ -149,7 +154,7 @@ effects_on_item_outcome :: proc(
 		effects_floating_text_spawn(&effects.floating_texts, popup, summary)
 	case .CaughtBad:
 		k2.play_sound(config.sounds.by_kind[.CatchBad])
-		effects_bad_catch_burst(config.effects, &effects.particle_pool, outcome.catch_point)
+		effects_bad_catch_burst(config.effects, effects, outcome.catch_point)
 		if summary.lives_delta < 0 {
 			effects_set_hit(config.effects, effects, RED)
 		}
@@ -188,6 +193,7 @@ effects_clear :: proc(effects: ^Effects) {
 		combo_ripple_until = effects.combo_ripple_until,
 		item_flashes       = effects.item_flashes,
 		particle_pool      = effects.particle_pool,
+		particle_random    = effects.particle_random,
 		floor_debris       = effects.floor_debris,
 	}
 }
@@ -302,7 +308,7 @@ effects_item_flash_update :: proc(config: EffectsConfig, effects: ^Effects, dt: 
 				flashing_item.item.x + flashing_item.item.width / 2,
 				flashing_item.item.y + flashing_item.item.height / 2,
 			}
-			effects_particles_spawn(config, &effects.particle_pool, pos)
+			effects_particles_spawn(config, effects, pos)
 			unordered_remove(&effects.item_flashes, i)
 			continue
 		}
@@ -358,6 +364,7 @@ effects_particle_dust_update :: proc(
 	config := game_config.effects
 	effects.dust_timer -= dt
 	if effects.dust_timer <= 0 {
+		gen := rand.default_random_generator(&effects.particle_random)
 		// The rear wheel is ~11-12 pixels from the center of 32-pixel wide sprite
 		center_x := player.x + player.width / 2
 		wheel_offset := player.width * (11.5 / 32)
@@ -371,14 +378,14 @@ effects_particle_dust_update :: proc(
 		case .Left:
 			pos: k2.Vec2 = {center_x + wheel_offset, y}
 			for _ in 0 ..< config.dust_particle_count {
-				vx := rand.float32_range(0, config.particle_speed)
-				effects_particle_dust_spawn(config, &effects.particle_pool, pos, vx)
+				vx := rand.float32_range(0, config.particle_speed, gen)
+				effects_particle_dust_spawn(config, &effects.particle_pool, pos, vx, gen)
 			}
 		case .Right:
 			pos: k2.Vec2 = {center_x - wheel_offset, y}
 			for _ in 0 ..< config.dust_particle_count {
-				vx := rand.float32_range(-config.particle_speed, 0)
-				effects_particle_dust_spawn(config, &effects.particle_pool, pos, vx)
+				vx := rand.float32_range(-config.particle_speed, 0, gen)
+				effects_particle_dust_spawn(config, &effects.particle_pool, pos, vx, gen)
 			}
 		case .Idle:
 		}
@@ -391,6 +398,7 @@ effects_particle_dust_spawn :: proc(
 	particle_pool: ^[dynamic]Particle,
 	pos: k2.Vec2,
 	vx: f32,
+	gen: rand.Generator,
 ) {
 	DUST_ALPHA :: 210
 	if len(particle_pool) == cap(particle_pool) do return
@@ -398,24 +406,28 @@ effects_particle_dust_spawn :: proc(
 	append_elem(
 		particle_pool,
 		Particle {
-			x        = pos.x + rand.float32_range(-config.dust_x_jitter, config.dust_x_jitter),
-			y        = pos.y + rand.float32_range(-config.dust_y_jitter, config.dust_y_jitter),
+			x        = pos.x + rand.float32_range(-config.dust_x_jitter, config.dust_x_jitter, gen),
+			y        = pos.y + rand.float32_range(-config.dust_y_jitter, config.dust_y_jitter, gen),
 			vx       = vx * rand.float32_range(
 				config.dust_vx_min_multiplier,
 				config.dust_vx_max_multiplier,
+				gen,
 			),
 			vy       = -rand.float32_range(
 				config.dust_vy_min_multiplier * config.particle_speed,
 				config.dust_vy_max_multiplier * config.particle_speed,
+				gen,
 			),
 			lifetime = rand.float32_range(
 				config.dust_lifetime_min_multiplier * config.particle_lifetime,
 				config.particle_lifetime,
+				gen,
 			),
 			color    = k2.color_alpha(PAPER_WHITE, DUST_ALPHA),
 			size     = rand.float32_range(
 				config.dust_size_min_multiplier * config.particle_size,
 				config.dust_size_max_multiplier * config.particle_size,
+				gen,
 			),
 		},
 	)
@@ -441,13 +453,15 @@ effects_particle_pool_update :: proc(particle_pool: ^[dynamic]Particle, dt: f32)
 
 effects_bad_catch_burst :: proc(
 	config: EffectsConfig,
-	particle_pool: ^[dynamic]Particle,
+	effects: ^Effects,
 	pos: k2.Vec2,
 ) {
+	particle_pool := &effects.particle_pool
+	gen := rand.default_random_generator(&effects.particle_random)
 	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
 	for i in 0 ..< count {
 		angle := 0.3 + math.TAU * f32(i) / f32(count)
-		strength := rand.float32()
+		strength := rand.float32(gen)
 		speed := config.particle_speed * (2.0 + 0.9 * strength)
 		size := config.particle_size * (0.5 + 0.5 * strength)
 		particle := Particle {
@@ -465,9 +479,11 @@ effects_bad_catch_burst :: proc(
 
 effects_particles_spawn :: proc(
 	config: EffectsConfig,
-	particle_pool: ^[dynamic]Particle,
+	effects: ^Effects,
 	pos: k2.Vec2,
 ) {
+	particle_pool := &effects.particle_pool
+	gen := rand.default_random_generator(&effects.particle_random)
 	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
 	for _ in 0 ..< count {
 		append_elem(
@@ -475,16 +491,18 @@ effects_particles_spawn :: proc(
 			Particle {
 				x = pos.x,
 				y = pos.y,
-				vx = rand.float32_range(-config.particle_speed, config.particle_speed),
-				vy = rand.float32_range(-config.particle_speed, config.particle_speed),
+				vx = rand.float32_range(-config.particle_speed, config.particle_speed, gen),
+				vy = rand.float32_range(-config.particle_speed, config.particle_speed, gen),
 				lifetime = rand.float32_range(
 					config.particle_lifetime_min_multiplier * config.particle_lifetime,
 					config.particle_lifetime,
+					gen,
 				),
 				color = PAPER_WHITE,
 				size = rand.float32_range(
 					config.particle_size_min_multiplier * config.particle_size,
 					config.particle_size,
+					gen,
 				),
 			},
 		)
@@ -498,7 +516,7 @@ effects_particle_draw :: proc(particle: Particle) {
 }
 
 @(private = "file")
-FLOOR_DEBRIS_CAP :: 256
+FLOOR_DEBRIS_CAP :: 320
 
 @(private = "file")
 // Note: Could derive this from the floor height (but plumbing isn't worth it)

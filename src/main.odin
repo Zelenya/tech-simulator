@@ -48,11 +48,10 @@ step :: proc() -> bool {
 		}
 	}
 
-	dt := k2.get_frame_time()
+	// A suspended tab can resume with an entire wave's worth of elapsed time
+	dt := min(k2.get_frame_time(), 0.1)
 	camera := game_camera()
 	when ODIN_OS == .JS {
-		// A suspended tab can resume with an entire wave's worth of elapsed time
-		dt = min(dt, 0.1)
 		k2.clear(CHARCOAL)
 		if camera.zoom <= 0 do return true
 		k2.set_scissor_rect(game_screen_clip(camera))

@@ -171,7 +171,7 @@ game_init :: proc(
 	max_picks := len(config.waves) - 1
 	session.modifiers = modifier_system_init(allocator, max_picks)
 	session.modifier_picks = make([dynamic]ModifierKind, 0, max_picks, allocator)
-	session.effects = effects_init(allocator, config.effects)
+	session.effects = effects_init(allocator, session.seed)
 	return session
 }
 
