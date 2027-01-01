@@ -6,13 +6,7 @@ import "core:fmt"
 import "core:testing"
 
 @(test)
-game_config_json_has_expected_shape :: proc(t: ^testing.T) {
-	_, err := game.game_config_read_raw()
-	testing.expectf(t, err == nil, "%v", err)
-}
-
-@(test)
-game_config_referenced_assets_exist :: proc(t: ^testing.T) {
+game_config_and_assets_load :: proc(t: ^testing.T) {
 	raw, err := game.game_config_read_raw()
 	if !testing.expectf(t, err == nil, "%v", err) do return
 
@@ -23,7 +17,6 @@ game_config_referenced_assets_exist :: proc(t: ^testing.T) {
 		testing.expectf(t, len(data) > 0, "Empty asset %s/%s", directory, filename)
 	}
 
-	for font in raw.fonts do check(t, "fonts", font.font, "ttf")
 	for sound in raw.sounds do check(t, "sounds", sound.sound, "wav")
 	for piece in raw.background do check(t, "sprites", piece.sprite, "png")
 	for difficulty in game.DIFFICULTIES do check(t, "sprites", difficulty.sprite, "png")

@@ -64,23 +64,19 @@
   "fonts": [
     {
       "kind": "h1",
-      "size": 40,
-      "font": "Monogram"
+      "size": 40
     },
     {
       "kind": "p",
-      "size": 30,
-      "font": "Monogram"
+      "size": 30
     },
     {
       "kind": "card-title",
-      "size": 32,
-      "font": "Monogram"
+      "size": 32
     },
     {
       "kind": "card-body",
-      "size": 25,
-      "font": "Monogram"
+      "size": 25
     }
   ],
   "hud": {

@@ -122,14 +122,15 @@ FontsConfig :: struct {
 	by_kind: map[FontKind]FontConfig,
 }
 
-FontConfigData :: struct($Kind, $Font: typeid) {
-	kind: Kind,
-	font: Font,
+FontConfigRaw :: struct {
+	kind: string,
 	size: f32,
 }
 
-FontConfigRaw :: FontConfigData(string, string)
-FontConfig :: FontConfigData(FontKind, k2.Font)
+FontConfig :: struct {
+	font: k2.Font,
+	size: f32,
+}
 
 HudConfigData :: struct($LivesSprite: typeid) {
 	margin:       f32,
@@ -612,14 +613,15 @@ parse_fonts_config :: proc(
 		return {}, "Invalid fonts config: fonts must be non-empty"
 	}
 
+	data := asset_bytes("fonts", "Monogram.ttf") or_return
 	config.by_kind = make(map[FontKind]FontConfig, allocator)
 	for font in raw {
 		kind, kind_ok := font_kind_from_string(font.kind).?
 		if !kind_ok do return config, fmt.tprintf("Invalid fonts config: unknown font kind '%v'", font.kind)
 		if kind in config.by_kind do return config, fmt.tprintf("Invalid fonts config: duplicate font kind '%v'", font.kind)
-		def, parse_err := parse_font_def(allocator, font)
-		if message, failed := parse_err.?; failed do return config, message
-		map_insert(&config.by_kind, def.kind, def)
+		loaded := k2.load_static_font_from_bytes(data, font.size)
+		if loaded == k2.FONT_NONE do return config, "Failed to load font 'Monogram.ttf'"
+		map_insert(&config.by_kind, kind, FontConfig{font = loaded, size = font.size})
 	}
 
 	// TODO: Test Monogram more, if it's good for title drop the PressStart2P and any font selection
@@ -628,22 +630,6 @@ parse_fonts_config :: proc(
 	}
 
 	return config, nil
-}
-
-parse_font_def :: proc(
-	allocator: runtime.Allocator,
-	raw: FontConfigRaw,
-) -> (
-	config: FontConfig,
-	err: Maybe(string),
-) {
-	kind, kind_ok := font_kind_from_string(raw.kind).?
-	if !kind_ok {
-		return {}, fmt.tprintf("Invalid fonts config: unknown font kind '%v'", raw.kind)
-	}
-
-	font := load_font_from(raw.font, raw.size) or_return
-	return FontConfig{kind = kind, font = font, size = raw.size}, nil
 }
 
 parse_hud_config :: proc(raw: HudConfigRaw) -> (config: HudConfig, err: Maybe(string)) {
@@ -980,14 +966,6 @@ asset_bytes :: proc($directory: string, name: string) -> (data: []byte, err: May
 		}
 		return nil, fmt.tprintf("Missing embedded asset '%s/%s'", directory, name)
 	}
-}
-
-load_font_from :: proc(font_name: string, size: f32) -> (font: k2.Font, err: Maybe(string)) {
-	name := fmt.tprintf("%s.ttf", font_name)
-	data := asset_bytes("fonts", name) or_return
-	font = k2.load_static_font_from_bytes(data, size)
-	if font == k2.FONT_NONE do return {}, fmt.tprintf("Failed to load font '%v'", name)
-	return font, nil
 }
 
 load_sound_from :: proc(sound_name: string) -> (sound: k2.Sound, err: Maybe(string)) {
