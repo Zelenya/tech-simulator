@@ -79,7 +79,6 @@ ModifierSystem :: struct {
 	pending_life_changes: int,
 }
 
-// TODO: Add a way to pre-select/debug the picks
 modifier_system_init :: proc(allocator: runtime.Allocator, max_picks: int) -> ModifierSystem {
 	pending_queue: queue.Queue(ModifierAction)
 	queue.init(&pending_queue, capacity = 8, allocator = allocator)
@@ -254,10 +253,8 @@ modifier_apply_catalog :: proc(
 ) {
 	#partial switch modifier {
 	case .AskForReferral:
-		// We update preferences on the prev. wave, player should always have one
-		item_to_boost, has_preference := preference.?
-		if has_preference {
-			catalog.by_kind[item_to_boost].weight *= ASK_FOR_REFERRAL_WEIGHT_MULTIPLIER
+		if kind, ok := preference.?; ok {
+			catalog.good_items.weights[kind] *= ASK_FOR_REFERRAL_WEIGHT_MULTIPLIER
 		}
 
 	case .LeetCodeGrind:

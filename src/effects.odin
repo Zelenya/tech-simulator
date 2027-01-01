@@ -38,9 +38,7 @@ ItemFlash :: struct {
 	elapsed: f32,
 }
 
-// TODO: Also needs better pools
 effects_init :: proc(allocator: runtime.Allocator, seed: u32) -> Effects {
-	// TODO: Pass active from difficulty config + dust (lifetime vs timer)
 	// Dropping particles must not change item positions or AI decisions.
 	PARTICLE_STREAM :: 4 << 32
 	return Effects {
@@ -405,14 +403,11 @@ effects_particle_dust_spawn :: proc(
 	append_elem(
 		particle_pool,
 		Particle {
-			x        = pos.x + rand.float32_range(-config.dust_x_jitter, config.dust_x_jitter, gen),
-			y        = pos.y + rand.float32_range(-config.dust_y_jitter, config.dust_y_jitter, gen),
-			vx       = vx * rand.float32_range(
-				config.dust_vx_min_multiplier,
-				config.dust_vx_max_multiplier,
-				gen,
-			),
-			vy       = -rand.float32_range(
+			x = pos.x + rand.float32_range(-config.dust_x_jitter, config.dust_x_jitter, gen),
+			y = pos.y + rand.float32_range(-config.dust_y_jitter, config.dust_y_jitter, gen),
+			vx = vx *
+			rand.float32_range(config.dust_vx_min_multiplier, config.dust_vx_max_multiplier, gen),
+			vy = -rand.float32_range(
 				config.dust_vy_min_multiplier * config.particle_speed,
 				config.dust_vy_max_multiplier * config.particle_speed,
 				gen,
@@ -422,8 +417,8 @@ effects_particle_dust_spawn :: proc(
 				config.particle_lifetime,
 				gen,
 			),
-			color    = k2.color_alpha(PAPER_WHITE, DUST_ALPHA),
-			size     = rand.float32_range(
+			color = k2.color_alpha(PAPER_WHITE, DUST_ALPHA),
+			size = rand.float32_range(
 				config.dust_size_min_multiplier * config.particle_size,
 				config.dust_size_max_multiplier * config.particle_size,
 				gen,
@@ -450,11 +445,7 @@ effects_particle_pool_update :: proc(particle_pool: ^[dynamic]Particle, dt: f32)
 	}
 }
 
-effects_bad_catch_burst :: proc(
-	config: EffectsConfig,
-	effects: ^Effects,
-	pos: k2.Vec2,
-) {
+effects_bad_catch_burst :: proc(config: EffectsConfig, effects: ^Effects, pos: k2.Vec2) {
 	particle_pool := &effects.particle_pool
 	gen := rand.default_random_generator(&effects.particle_random)
 	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
@@ -476,11 +467,7 @@ effects_bad_catch_burst :: proc(
 	}
 }
 
-effects_particles_spawn :: proc(
-	config: EffectsConfig,
-	effects: ^Effects,
-	pos: k2.Vec2,
-) {
+effects_particles_spawn :: proc(config: EffectsConfig, effects: ^Effects, pos: k2.Vec2) {
 	particle_pool := &effects.particle_pool
 	gen := rand.default_random_generator(&effects.particle_random)
 	count := min(int(config.particle_count), cap(particle_pool) - len(particle_pool))
@@ -556,7 +543,7 @@ effects_floor_debris_spawn :: proc(
 	n_to_create := min(count, available)
 
 	origin_x :=
-		player.x + player.width / 2 if item_outcome_is_caught(outcome) else outcome.item.x + outcome.item.width / 2
+		player.x + player.width / 2 if outcome.catcher != nil else outcome.item.x + outcome.item.width / 2
 	feet_y := player.y + player.height
 	paper_colors := [?]k2.Color{CREAM, MINT, DUSTY_ROSE, CYAN}
 	for i in 0 ..< n_to_create {

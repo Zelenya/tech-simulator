@@ -39,7 +39,7 @@ normal_spawns_keep_their_timing_across_a_long_frame :: proc(t: ^testing.T) {
 	config := game.GameConfig {
 		item_pool = {good_to_bad_ratio = 1, hard_cap = 4},
 	}
-	config.items[.Normal].def = {
+	config.items[.Normal] = {
 		weight = 1,
 		effect = game.GoodItemCaught{},
 	}
@@ -58,8 +58,8 @@ normal_spawns_keep_their_timing_across_a_long_frame :: proc(t: ^testing.T) {
 	// Items due at 0.5s and 1.0s have fallen for 0.75s and 0.25s
 	game.item_pool_update(&pool, rules, &player, {800, 600}, 1.25)
 	if !testing.expect_value(t, len(pool.items), 2) do return
-	testing.expect_value(t, pool.items[0].y, f32(75))
-	testing.expect_value(t, pool.items[1].y, f32(25))
+	testing.expect_value(t, pool.items[0].y, 75 - game.ITEM_DEFINITIONS[.Normal].height)
+	testing.expect_value(t, pool.items[1].y, 25 - game.ITEM_DEFINITIONS[.Normal].height)
 
 	game.item_pool_update(&pool, rules, &player, {800, 600}, 0.25)
 	testing.expect_value(t, len(pool.items), 3)

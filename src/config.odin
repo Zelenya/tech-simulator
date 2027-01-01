@@ -116,7 +116,8 @@ ItemDefinition :: struct {
 	is_good: bool,
 }
 
-ITEM_DEFINITIONS :: [ItemKind]ItemDefinition {
+@(rodata)
+ITEM_DEFINITIONS := [ItemKind]ItemDefinition {
 	.Neutral        = {"neutral", "item-neutral", .Rect, 50, 30, true},
 	.Normal         = {"normal", "item-good-normal", .Rect, 62, 80, true},
 	.Call           = {"call", "item-good-call", .Circle, 64, 64, true},
@@ -132,9 +133,9 @@ ITEM_DEFINITIONS :: [ItemKind]ItemDefinition {
 ItemsConfig :: [ItemKind]ItemConfig
 
 ItemConfig :: struct {
-	kind:      ItemKind,
-	sprite:    k2.Texture,
-	using def: ItemDef,
+	sprite: k2.Texture,
+	weight: int,
+	effect: CatchEffect,
 }
 
 PlayerConfig :: struct {
@@ -397,10 +398,6 @@ read_items :: proc(root: ConfigObject) -> (items: ItemsConfig, err: Maybe(string
 			}
 		}
 		item := &items[kind]
-		item.kind = kind
-		item.shape = def.shape
-		item.width = def.width
-		item.height = def.height
 		item.weight = required(obj, "weight", int) or_return
 		points := required(obj, "points", u32) or_return
 		// Good items with no points count as neutral. Bad items never award points
@@ -438,11 +435,11 @@ read_item_pool :: proc(
 	// Prevent overflow when adding boosted weights
 	max_weight := max(int) / len(ItemKind) / ASK_FOR_REFERRAL_WEIGHT_MULTIPLIER
 	good_weight, bad_weight := 0, 0
-	for item in items {
+	for item, kind in items {
 		if item.weight < 0 || item.weight > max_weight {
 			return config, fmt.tprintf(
 				"Weight for '%v' must be between 0 and %d",
-				item.kind,
+				kind,
 				max_weight,
 			)
 		}

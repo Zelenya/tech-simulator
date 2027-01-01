@@ -6,39 +6,28 @@ import "core:math"
 import "core:math/linalg"
 import "core:math/rand"
 
-// TODO: I'm not happy with this shape, see more usage and re-shape
-ItemKind :: enum {
+ItemKind :: enum u8 {
 	Neutral,
-	// Good
 	Normal,
 	Call,
 	Faang,
 	FireStack,
 	BigMoney,
 	Remote,
-	// Bad
 	Rejection,
 	Ignore,
 	NightmareStack,
 }
 
-ItemShape :: enum {
+ItemShape :: enum u8 {
 	Rect,
 	Circle,
 }
 
-ItemMovement :: enum {
+ItemMovement :: enum u8 {
 	Normal,
 	MixedSpeed,
 	ErraticMotion,
-}
-
-ItemDef :: struct {
-	width:  f32,
-	height: f32,
-	shape:  ItemShape,
-	weight: int,
-	effect: CatchEffect,
 }
 
 GoodItemCaught :: struct {
@@ -66,19 +55,8 @@ ItemOutcomeKind :: enum {
 ItemOutcome :: struct {
 	kind:        ItemOutcomeKind,
 	item:        Item,
-	base_points: u32,
 	catcher:     ^Player,
 	catch_point: k2.Vec2,
-}
-
-item_outcome_is_caught :: proc(outcome: ItemOutcome) -> bool {
-	switch outcome.kind {
-	case .CaughtGood, .CaughtBad, .CaughtNeutral:
-		return true
-	case .MissedGood, .MissedOther:
-		return false
-	}
-	unreachable()
 }
 
 ItemWeights :: [ItemKind]int
@@ -89,13 +67,13 @@ WeightedItems :: struct {
 }
 
 ItemCatalog :: struct {
-	by_kind:           [ItemKind]ItemDef,
+	effects:           [ItemKind]CatchEffect,
 	good_items:        WeightedItems,
 	bad_items:         WeightedItems,
 	good_to_bad_ratio: f32,
 }
 
-ItemSpawnPolicy :: enum {
+ItemSpawnPolicy :: enum u8 {
 	Normal,
 	BypassCap,
 }
@@ -109,19 +87,22 @@ Item :: struct {
 	speed:         f32,
 	movement:      ItemMovement,
 	kind:          ItemKind,
+	shape:         ItemShape,
 	spawn_policy:  ItemSpawnPolicy,
+	effect:        CatchEffect,
 	spawn_elapsed: f32,
 	hidden:        bool,
 }
 
 @(private = "file")
 item_init :: proc(
-	def: ItemDef,
+	effect: CatchEffect,
 	rules: GameRules,
 	kind: ItemKind,
 	spawn_policy: ItemSpawnPolicy,
 	screen_x: f32,
 ) -> Item {
+	def := ITEM_DEFINITIONS[kind]
 	_, starts_hidden := rules.item_reveal_height.?
 
 	max_x := screen_x - def.width
@@ -138,6 +119,8 @@ item_init :: proc(
 		speed = rules.item_speed,
 		movement = rules.item_movement,
 		kind = kind,
+		shape = def.shape,
+		effect = effect,
 		spawn_elapsed = 0,
 		spawn_policy = spawn_policy,
 		hidden = starts_hidden,
@@ -188,41 +171,37 @@ item_update :: proc(item: ^Item, dt: f32) {
 
 item_outcome :: proc(
 	item: Item,
-	item_catch_effect: CatchEffect,
-	is_colliding: bool,
+	catcher: ^Player,
+	catch_point: k2.Vec2,
 	is_offscreen: bool,
 ) -> Maybe(ItemOutcome) {
-	if is_colliding {
-		switch effect in item_catch_effect {
-		case GoodItemCaught:
-			return ItemOutcome{kind = .CaughtGood, item = item, base_points = effect.points}
-		case BadItemCaught:
-			return ItemOutcome{kind = .CaughtBad, item = item}
-		case NeutralItemCaught:
-			return ItemOutcome{kind = .CaughtNeutral, item = item}
-		}
-	}
+	caught := catcher != nil
+	if !caught && !is_offscreen do return nil
 
-	if is_offscreen {
-		switch effect in item_catch_effect {
-		case GoodItemCaught:
-			return ItemOutcome{kind = .MissedGood, item = item, base_points = effect.points}
-		case BadItemCaught, NeutralItemCaught:
-			return ItemOutcome{kind = .MissedOther, item = item}
-		}
+	kind: ItemOutcomeKind
+	switch _ in item.effect {
+	case GoodItemCaught:
+		kind = .CaughtGood if caught else .MissedGood
+	case BadItemCaught:
+		kind = .CaughtBad if caught else .MissedOther
+	case NeutralItemCaught:
+		kind = .CaughtNeutral if caught else .MissedOther
+	case nil:
+		return nil
 	}
-
-	return nil
+	return ItemOutcome{kind = kind, item = item, catcher = catcher, catch_point = catch_point}
 }
 
 item_draw :: proc(items_config: ItemsConfig, rules: GameRules, item: Item, flashing: bool) {
 	// Use a neutral sprite for hidden items
-	item_config := items_config[ItemKind.Neutral if item.hidden else item.kind]
+	kind := ItemKind.Neutral if item.hidden else item.kind
+	def := ITEM_DEFINITIONS[kind]
+	item_config := items_config[kind]
 
 	// Stretch on spawn
 	scale := min(item.spawn_elapsed / 0.2, 1.0)
-	scale_w := item_config.width * scale
-	scale_h := item_config.height * scale
+	scale_w := def.width * scale
+	scale_h := def.height * scale
 	item_box := k2.Rect {
 		x = item.x + (item.width - scale_w) / 2,
 		y = item.y + (item.height - scale_h) / 2,
@@ -230,9 +209,10 @@ item_draw :: proc(items_config: ItemsConfig, rules: GameRules, item: Item, flash
 		h = scale_h,
 	}
 
-	color := PAPER_WHITE if flashing else get_item_color(rules.item_preference, item_config)
+	color :=
+		PAPER_WHITE if flashing else get_item_color(item_config.effect, rules.item_preference == kind)
 	sprite := item_config.sprite
-	switch item_config.shape {
+	switch def.shape {
 	case .Rect:
 		if flashing {
 			k2.draw_rect(item_box, color)
@@ -279,21 +259,15 @@ item_draw_circlular_outline :: proc(box: k2.Rect, color: k2.Color) {
 	}
 }
 
-// Note: If we decide to make effects dynamic and mess with items, this shouldn't use config
-get_item_color :: proc(preference: Maybe(ItemKind), item: ItemConfig) -> k2.Color {
-	switch effect in item.effect {
+get_item_color :: proc(effect: CatchEffect, preferred: bool) -> k2.Color {
+	switch _ in effect {
 	case NeutralItemCaught:
 		return GRAPHITE
 	case GoodItemCaught:
-		if preference == item.kind {
-			return BLUE
-		} else {
-			return GREEN
-		}
+		return BLUE if preferred else GREEN
 	case BadItemCaught:
 		return RED
 	}
-	// idk
 	return PAPER_WHITE
 }
 
@@ -392,7 +366,14 @@ item_pool_rebuild :: proc(pool: ^ItemPool, config: GameConfig, modifier_picks: [
 		good_to_bad_ratio = config.item_pool.good_to_bad_ratio,
 	}
 	for item, kind in config.items {
-		catalog.by_kind[kind] = item.def
+		catalog.effects[kind] = item.effect
+		switch _ in item.effect {
+		case GoodItemCaught:
+			catalog.good_items.weights[kind] = item.weight
+		case BadItemCaught:
+			catalog.bad_items.weights[kind] = item.weight
+		case nil, NeutralItemCaught:
+		}
 	}
 
 	preference: Maybe(ItemKind)
@@ -402,17 +383,8 @@ item_pool_rebuild :: proc(pool: ^ItemPool, config: GameConfig, modifier_picks: [
 		modifier_apply_catalog(preference, &catalog, modifier)
 	}
 
-	for def, kind in catalog.by_kind {
-		switch _ in def.effect {
-		case nil, NeutralItemCaught:
-		case GoodItemCaught:
-			catalog.good_items.weights[kind] = def.weight
-			catalog.good_items.total += def.weight
-		case BadItemCaught:
-			catalog.bad_items.weights[kind] = def.weight
-			catalog.bad_items.total += def.weight
-		}
-	}
+	for weight in catalog.good_items.weights do catalog.good_items.total += weight
+	for weight in catalog.bad_items.weights do catalog.bad_items.total += weight
 
 	pool.hard_cap = config.item_pool.hard_cap
 	pool.catalog = catalog
@@ -453,7 +425,7 @@ item_pool_try_spawn :: proc(
 	if policy == .Normal && pool.normal_active >= rules.item_normal_cap do return false
 
 	kind := item_kind.? or_else item_pool_pick(pool, policy)
-	item := item_init(pool.catalog.by_kind[kind], rules, kind, policy, screen_x)
+	item := item_init(pool.catalog.effects[kind], rules, kind, policy, screen_x)
 	append(&pool.items, item)
 
 	if policy == .Normal {
@@ -482,7 +454,6 @@ item_pool_update :: proc(
 	i, original_index := 0, 0
 	for i < len(pool.items) {
 		item := &pool.items[i]
-		def := pool.catalog.by_kind[item.kind]
 
 		start := k2.Vec2{item.x, item.y}
 		step_dt := dt
@@ -501,14 +472,13 @@ item_pool_update :: proc(
 		}
 
 		// Item can be caught (first only by player, later by "ai")
-		catcher, catch_point := item_try_catch(player, start, item^, def, rules.good_catch_margin)
+		catcher, catch_point := item_try_catch(player, start, item^, rules.good_catch_margin)
 		if catcher == nil {
 			for &ai_player in ai_players {
 				catcher, catch_point = item_try_catch(
 					&ai_player,
 					start,
 					item^,
-					def,
 					rules.good_catch_margin,
 				)
 				if catcher != nil do break
@@ -516,11 +486,9 @@ item_pool_update :: proc(
 		}
 
 		is_offscreen := item.y + item.height / 2 > screen.y
-		outcome, is_terminal := item_outcome(item^, def.effect, catcher != nil, is_offscreen).?
+		outcome, is_terminal := item_outcome(item^, catcher, catch_point, is_offscreen).?
 
 		if is_terminal {
-			outcome.catcher = catcher
-			outcome.catch_point = catch_point
 			// The tail item moves into this slot and keeps its original spawn time
 			original_index = len(pool.items) - 1
 			_ = item_pool_remove_at(pool, i)
@@ -539,19 +507,18 @@ item_try_catch :: proc(
 	player: ^Player,
 	start: k2.Vec2,
 	item: Item,
-	def: ItemDef,
 	good_margin: f32,
 ) -> (
 	^Player,
 	k2.Vec2,
 ) {
 	contact: Maybe(k2.Vec2)
-	if _, is_bad := def.effect.(BadItemCaught); is_bad {
+	if _, is_bad := item.effect.(BadItemCaught); is_bad {
 		head, body := player_hitboxes(player^)
-		contact = item_contact(head, start, item, shape = def.shape)
-		if contact == nil do contact = item_contact(body, start, item, shape = def.shape)
+		contact = item_contact(head, start, item, shape = item.shape)
+		if contact == nil do contact = item_contact(body, start, item, shape = item.shape)
 	} else {
-		_, is_good := def.effect.(GoodItemCaught)
+		_, is_good := item.effect.(GoodItemCaught)
 		margin := good_margin if is_good else 0
 		contact = item_contact(player_bounds(player^), start, item, margin)
 	}

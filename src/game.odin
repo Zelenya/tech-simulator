@@ -115,7 +115,6 @@ game_rules_build :: proc(
 PREFERRED_JOB_MULTIPLIER :: 2
 
 get_multiplier :: proc(rules: GameRules, combo: u32, item_kind: ItemKind) -> f32 {
-	// TODO: Move this to config and/or play with formulas
 	item_multiplier: f32 = PREFERRED_JOB_MULTIPLIER if rules.item_preference == item_kind else 1
 	multiplier: f32 = math.round(item_multiplier * f32(get_combo_multiplier(combo)) * 10.0) / 10
 	return rules.score_base * multiplier
@@ -345,7 +344,8 @@ game_resolve_item_outcome :: proc(
 	case .CaughtGood:
 		summary.preferred = rules.item_preference == outcome.item.kind
 		summary.score_multiplier = get_multiplier(rules, combo, outcome.item.kind)
-		summary.score_delta = math.round(f32(outcome.base_points) * summary.score_multiplier)
+		points := outcome.item.effect.(GoodItemCaught).points
+		summary.score_delta = math.round(f32(points) * summary.score_multiplier)
 		summary.combo_after = combo + (rules.preferred_combo if summary.preferred else 1)
 	case .CaughtBad, .MissedGood:
 		summary.combo_after = 0
