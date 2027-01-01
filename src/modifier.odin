@@ -207,7 +207,7 @@ modifier_apply_rules :: proc(rules: ^GameRules, modifier: ModifierKind) {
 		rules.preferred_combo = 3
 	case .HiringFreeze:
 		rules.item_speed *= HIRING_FREEZE_SPEED_MULTIPLIER
-		rules.item_normal_cap = u8(min(int(rules.item_normal_cap) + 1, int(rules.item_hard_cap)))
+		if rules.item_normal_cap < max(u8) do rules.item_normal_cap += 1
 
 	case .Burnout:
 		rules.item_speed *= BURNOUT_SPEED_MULTIPLIER
@@ -278,7 +278,7 @@ modifier_activate :: proc(
 	modifiers: ^ModifierSystem,
 	modifier: ModifierKind,
 	lives: i8,
-	good_weights: ItemWeights,
+	pool: ^ItemPool,
 ) {
 	// Ongoing behavior
 	modifier_runtime_init(modifiers, modifier, lives)
@@ -291,7 +291,7 @@ modifier_activate :: proc(
 	}
 
 	preference, changes_preference := modifier_preference(modifier).?
-	if changes_preference && good_weights[preference] > 0 {
+	if changes_preference && item_pool_has_good_kind(pool, preference) {
 		queue.push_back(&modifiers.pending_actions, SpawnItemAction{preference})
 	}
 }

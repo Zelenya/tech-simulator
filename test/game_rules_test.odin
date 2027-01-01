@@ -15,7 +15,6 @@ game_rules_rebuild_replays_rules_without_compounding :: proc(t: ^testing.T) {
 
 	config: game.GameConfig
 	config.waves = waves[:]
-	config.item_pool.hard_cap = 8
 
 	picks := [4]game.ModifierKind{.HiringFreeze, .Burnout, .LeetCodeGrind, .AutomatePipeline}
 

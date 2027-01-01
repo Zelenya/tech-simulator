@@ -33,8 +33,9 @@ ItemMovement :: enum {
 	ErraticMotion,
 }
 
-// TODO: Merge with item?
 ItemDef :: struct {
+	width:  f32,
+	height: f32,
 	shape:  ItemShape,
 	weight: int,
 	effect: CatchEffect,
@@ -94,40 +95,6 @@ ItemCatalog :: struct {
 	good_to_bad_ratio: f32,
 }
 
-// TODO: This should be unified with item pool
-item_catalog_build :: proc(config: GameConfig, modifier_picks: []ModifierKind) -> ItemCatalog {
-	catalog := ItemCatalog {
-		good_to_bad_ratio = config.item_pool.good_to_bad_ratio,
-	}
-	for item, kind in config.items {
-		catalog.by_kind[kind] = ItemDef {
-			shape  = item.shape,
-			weight = item.weight,
-			effect = item.effect,
-		}
-	}
-
-	preference: Maybe(ItemKind)
-	for modifier in modifier_picks {
-		new_preference, changes_preference := modifier_preference(modifier).?
-		if changes_preference do preference = new_preference
-		modifier_apply_catalog(preference, &catalog, modifier)
-	}
-
-	for def, kind in catalog.by_kind {
-		switch _ in def.effect {
-		case nil, NeutralItemCaught:
-		case GoodItemCaught:
-			catalog.good_items.weights[kind] = def.weight
-			catalog.good_items.total += def.weight
-		case BadItemCaught:
-			catalog.bad_items.weights[kind] = def.weight
-			catalog.bad_items.total += def.weight
-		}
-	}
-	return catalog
-}
-
 ItemSpawnPolicy :: enum {
 	Normal,
 	BypassCap,
@@ -147,8 +114,9 @@ Item :: struct {
 	hidden:        bool,
 }
 
+@(private = "file")
 item_init :: proc(
-	config: ItemConfig,
+	def: ItemDef,
 	rules: GameRules,
 	kind: ItemKind,
 	spawn_policy: ItemSpawnPolicy,
@@ -156,7 +124,7 @@ item_init :: proc(
 ) -> Item {
 	_, starts_hidden := rules.item_reveal_height.?
 
-	max_x := screen_x - config.width
+	max_x := screen_x - def.width
 	if rules.item_movement == .ErraticMotion {
 		max_x -= rules.item_speed * ZIGZAG_TURN_SECONDS
 	}
@@ -164,9 +132,9 @@ item_init :: proc(
 	return Item {
 		x = spawn_x,
 		spawn_x = spawn_x,
-		y = -config.height,
-		width = config.width,
-		height = config.height,
+		y = -def.height,
+		width = def.width,
+		height = def.height,
 		speed = rules.item_speed,
 		movement = rules.item_movement,
 		kind = kind,
@@ -177,11 +145,8 @@ item_init :: proc(
 }
 
 @(private = "file")
-item_pool_pick :: proc(
-	pool: ^ItemPool,
-	catalog: ItemCatalog,
-	policy: ItemSpawnPolicy,
-) -> ItemKind {
+item_pool_pick :: proc(pool: ^ItemPool, policy: ItemSpawnPolicy) -> ItemKind {
+	catalog := &pool.catalog
 	// Roll twice to keep the seeded category sequence
 	gen := rand.default_random_generator(&pool.kind_random)
 	is_good := rand.float32(gen) < catalog.good_to_bad_ratio
@@ -396,79 +361,103 @@ item_bag_draw :: proc(bag: ^ItemBag, weights: ItemWeights) -> ItemKind {
 ItemPool :: struct {
 	items:             [dynamic]Item,
 	normal_active:     u8,
+	hard_cap:          u8,
 	spawn_cooldown:    f64,
 	kind_random:       rand.Default_Random_State,
 	good_bag, bad_bag: ItemBag,
+	catalog:           ItemCatalog,
 }
 
 item_pool_init :: proc(
 	allocator: runtime.Allocator,
-	hard_cap: u8,
+	config: GameConfig,
 	spawn_cooldown: f32,
 	seed: u32,
 ) -> ItemPool {
 	GOOD_STREAM :: 2 << 32
 	BAD_STREAM :: 3 << 32
-	return ItemPool {
-		items = make([dynamic]Item, 0, hard_cap, allocator),
-		normal_active = 0,
+	pool := ItemPool {
+		items = make([dynamic]Item, 0, config.item_pool.hard_cap, allocator),
 		spawn_cooldown = f64(spawn_cooldown),
 		kind_random = rand.create(u64(seed)),
 		good_bag = {random = rand.create(u64(seed) | GOOD_STREAM)},
 		bad_bag = {random = rand.create(u64(seed) | BAD_STREAM)},
 	}
+	item_pool_rebuild(&pool, config, nil)
+	return pool
+}
+
+item_pool_rebuild :: proc(pool: ^ItemPool, config: GameConfig, modifier_picks: []ModifierKind) {
+	catalog := ItemCatalog {
+		good_to_bad_ratio = config.item_pool.good_to_bad_ratio,
+	}
+	for item, kind in config.items {
+		catalog.by_kind[kind] = item.def
+	}
+
+	preference: Maybe(ItemKind)
+	for modifier in modifier_picks {
+		new_preference, changes_preference := modifier_preference(modifier).?
+		if changes_preference do preference = new_preference
+		modifier_apply_catalog(preference, &catalog, modifier)
+	}
+
+	for def, kind in catalog.by_kind {
+		switch _ in def.effect {
+		case nil, NeutralItemCaught:
+		case GoodItemCaught:
+			catalog.good_items.weights[kind] = def.weight
+			catalog.good_items.total += def.weight
+		case BadItemCaught:
+			catalog.bad_items.weights[kind] = def.weight
+			catalog.bad_items.total += def.weight
+		}
+	}
+
+	pool.hard_cap = config.item_pool.hard_cap
+	pool.catalog = catalog
+}
+
+item_pool_has_good_kind :: proc(pool: ^ItemPool, kind: ItemKind) -> bool {
+	return pool.catalog.good_items.weights[kind] > 0
+}
+
+item_pool_is_full :: proc(pool: ^ItemPool) -> bool {
+	return len(pool.items) >= int(pool.hard_cap)
 }
 
 @(private = "file")
-item_pool_spawn_due :: proc(
-	items_config: ItemsConfig,
-	rules: GameRules,
-	item_catalog: ItemCatalog,
-	item_pool: ^ItemPool,
-	screen_x: f32,
-	dt: f32,
-) {
-	item_pool.spawn_cooldown -= f64(dt)
-	if item_pool.spawn_cooldown > 0 do return
+item_pool_spawn_due :: proc(pool: ^ItemPool, rules: GameRules, screen_x: f32, dt: f32) {
+	pool.spawn_cooldown -= f64(dt)
+	if pool.spawn_cooldown > 0 do return
 
 	interval := f64(rules.item_spawn_interval)
-	overdue := -item_pool.spawn_cooldown
+	overdue := -pool.spawn_cooldown
 	due := 1 + math.floor(overdue / interval)
-	item_pool.spawn_cooldown = interval - math.mod(overdue, interval)
+	pool.spawn_cooldown = interval - math.mod(overdue, interval)
 
 	for due > 0 {
-		spawned := item_pool_try_spawn(
-			items_config,
-			rules,
-			item_catalog,
-			item_pool,
-			nil,
-			.Normal,
-			screen_x,
-		)
-		if !spawned do break
+		if !item_pool_try_spawn(pool, rules, nil, .Normal, screen_x) do break
 		due -= 1
 	}
 }
 
 item_pool_try_spawn :: proc(
-	items_config: ItemsConfig,
+	pool: ^ItemPool,
 	rules: GameRules,
-	item_catalog: ItemCatalog,
-	item_pool: ^ItemPool,
 	item_kind: Maybe(ItemKind),
 	policy: ItemSpawnPolicy,
 	screen_x: f32,
 ) -> bool {
-	if len(item_pool.items) >= int(rules.item_hard_cap) do return false
-	if policy == .Normal && item_pool.normal_active >= rules.item_normal_cap do return false
+	if item_pool_is_full(pool) do return false
+	if policy == .Normal && pool.normal_active >= rules.item_normal_cap do return false
 
-	kind := item_kind.? or_else item_pool_pick(item_pool, item_catalog, policy)
-	item := item_init(items_config[kind], rules, kind, policy, screen_x)
-	append(&item_pool.items, item)
+	kind := item_kind.? or_else item_pool_pick(pool, policy)
+	item := item_init(pool.catalog.by_kind[kind], rules, kind, policy, screen_x)
+	append(&pool.items, item)
 
 	if policy == .Normal {
-		item_pool.normal_active += 1
+		pool.normal_active += 1
 	}
 
 	return true
@@ -477,25 +466,23 @@ item_pool_try_spawn :: proc(
 // Catch outcomes borrow the human player or an element of ai_players
 // (because we need to know who/what to animate later)
 item_pool_update :: proc(
-	items_config: ItemsConfig,
+	pool: ^ItemPool,
 	rules: GameRules,
 	player: ^Player,
-	item_catalog: ItemCatalog,
-	item_pool: ^ItemPool,
 	screen: k2.Vec2,
 	dt: f32,
 	ai_players: []Player = nil,
 ) -> []ItemOutcome {
-	first_spawn_index := len(item_pool.items)
-	first_spawn_time := item_pool.spawn_cooldown
-	item_pool_spawn_due(items_config, rules, item_catalog, item_pool, screen.x, dt)
+	first_spawn_index := len(pool.items)
+	first_spawn_time := pool.spawn_cooldown
+	item_pool_spawn_due(pool, rules, screen.x, dt)
 
-	item_outcomes := make([dynamic]ItemOutcome, 0, len(item_pool.items), context.temp_allocator)
+	item_outcomes := make([dynamic]ItemOutcome, 0, len(pool.items), context.temp_allocator)
 
 	i, original_index := 0, 0
-	for i < len(item_pool.items) {
-		item := &item_pool.items[i]
-		def := item_catalog.by_kind[item.kind]
+	for i < len(pool.items) {
+		item := &pool.items[i]
+		def := pool.catalog.by_kind[item.kind]
 
 		start := k2.Vec2{item.x, item.y}
 		step_dt := dt
@@ -535,8 +522,8 @@ item_pool_update :: proc(
 			outcome.catcher = catcher
 			outcome.catch_point = catch_point
 			// The tail item moves into this slot and keeps its original spawn time
-			original_index = len(item_pool.items) - 1
-			_ = item_pool_remove_at(item_pool, i)
+			original_index = len(pool.items) - 1
+			_ = item_pool_remove_at(pool, i)
 			append(&item_outcomes, outcome)
 		} else {
 			i += 1
@@ -612,10 +599,10 @@ item_contact :: proc(
 	return (near + far) / 2
 }
 
-item_pool_reset_active :: proc(rules: GameRules, item_pool: ^ItemPool) {
-	clear(&item_pool.items)
-	item_pool.normal_active = 0
-	item_pool.spawn_cooldown = f64(rules.item_spawn_interval)
+item_pool_reset_active :: proc(pool: ^ItemPool, rules: GameRules) {
+	clear(&pool.items)
+	pool.normal_active = 0
+	pool.spawn_cooldown = f64(rules.item_spawn_interval)
 }
 
 item_pool_remove_at :: proc(pool: ^ItemPool, index: int) -> Item {

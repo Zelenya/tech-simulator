@@ -66,9 +66,6 @@ GameRules :: struct {
 	item_movement:       ItemMovement,
 	item_spawn_interval: f32,
 	item_normal_cap:     u8,
-	// TODO: Not sure this is the right place for it
-	// Revisit when cleaning up the pools of items
-	item_hard_cap:       u8,
 	show_score:          bool,
 	item_damage_immune:  bool,
 	final_mode:          bool,
@@ -97,7 +94,6 @@ game_rules_build :: proc(
 		score_base          = 1,
 		item_spawn_interval = settings.spawn_interval,
 		item_normal_cap     = settings.max_active,
-		item_hard_cap       = config.item_pool.hard_cap,
 		item_reveal_height  = nil,
 		item_preference     = nil,
 		item_movement       = .Normal,
@@ -129,7 +125,6 @@ Session :: struct {
 	seed:           u32,
 	player:         Player,
 	ai_players:     [AI_PLAYER_COUNT]Player,
-	item_catalog:   ItemCatalog,
 	item_pool:      ItemPool,
 	rules:          GameRules,
 	modifiers:      ModifierSystem,
@@ -161,10 +156,9 @@ game_init :: proc(
 		lives      = DIFFICULTIES[difficulty].lives,
 	}
 
-	session.item_catalog = item_catalog_build(config, nil)
 	session.item_pool = item_pool_init(
 		allocator,
-		config.item_pool.hard_cap,
+		config,
 		session.rules.item_spawn_interval,
 		session.seed,
 	)
@@ -220,7 +214,7 @@ when DESKTOP_DEBUG {
 
 game_session_rebuild :: proc(config: GameConfig, session: ^Session) {
 	session.rules = game_rules_build(config, session.difficulty, session.modifier_picks[:])
-	session.item_catalog = item_catalog_build(config, session.modifier_picks[:])
+	item_pool_rebuild(&session.item_pool, config, session.modifier_picks[:])
 	if session.rules.final_mode do ai_players_init(config.player, session.ai_players[:])
 }
 
@@ -231,12 +225,7 @@ game_resolve_wave :: proc(config: GameConfig, session: ^Session, modifier: Modif
 
 	append(&session.modifier_picks, modifier)
 	game_session_rebuild(config, session)
-	modifier_activate(
-		&session.modifiers,
-		modifier,
-		session.lives,
-		session.item_catalog.good_items.weights,
-	)
+	modifier_activate(&session.modifiers, modifier, session.lives, &session.item_pool)
 }
 
 GameUpdateResult :: enum {
@@ -307,11 +296,9 @@ game_update_field :: proc(
 	}
 
 	item_outcomes := item_pool_update(
-		config.items,
+		&session.item_pool,
 		session.rules,
 		player,
-		session.item_catalog,
-		&session.item_pool,
 		screen,
 		dt,
 		session.ai_players[:] if session.rules.final_mode else nil,
@@ -373,8 +360,7 @@ game_resolve_item_outcome :: proc(
 @(private = "file")
 game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, screen_x: f32) {
 	// If the pool is full and the queue contains only spawns, skip the queue
-	if session.modifiers.pending_life_changes == 0 &&
-	   len(session.item_pool.items) >= int(session.rules.item_hard_cap) {
+	if session.modifiers.pending_life_changes == 0 && item_pool_is_full(&session.item_pool) {
 		return
 	}
 
@@ -385,10 +371,8 @@ game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, scr
 		switch action in pending_action {
 		case SpawnItemAction:
 			spawned := item_pool_try_spawn(
-				config.items,
-				session.rules,
-				session.item_catalog,
 				&session.item_pool,
+				session.rules,
 				action.item_kind,
 				.BypassCap,
 				screen_x,
@@ -406,7 +390,7 @@ game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, scr
 
 game_reload :: proc(config: GameConfig, session: ^Session) {
 	game_session_rebuild(config, session)
-	item_pool_reset_active(session.rules, &session.item_pool)
+	item_pool_reset_active(&session.item_pool, session.rules)
 	session.player = player_init(config.player, game_screen_size())
 	effects_clear(&session.effects)
 }

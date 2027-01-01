@@ -132,13 +132,9 @@ ITEM_DEFINITIONS :: [ItemKind]ItemDefinition {
 ItemsConfig :: [ItemKind]ItemConfig
 
 ItemConfig :: struct {
-	kind:   ItemKind,
-	sprite: k2.Texture,
-	shape:  ItemShape,
-	width:  f32,
-	height: f32,
-	weight: int,
-	effect: CatchEffect,
+	kind:      ItemKind,
+	sprite:    k2.Texture,
+	using def: ItemDef,
 }
 
 PlayerConfig :: struct {
