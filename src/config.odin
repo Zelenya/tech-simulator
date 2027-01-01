@@ -857,6 +857,10 @@ parse_player_config :: proc(
 	err: Maybe(string),
 ) {
 	sprite := load_texture_from(config.sprite) or_return
+	if sprite.width != PLAYER_FRAME_WIDTH * len(PlayerFrame) || sprite.height != PLAYER_FRAME_HEIGHT {
+		k2.destroy_texture(sprite)
+		return {}, fmt.tprintf("Invalid player sprite: expected %v frames of %vx%v", len(PlayerFrame), PLAYER_FRAME_WIDTH, PLAYER_FRAME_HEIGHT)
+	}
 	return PlayerConfig {
 			sprite = sprite,
 			width = config.width,

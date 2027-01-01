@@ -155,7 +155,7 @@ game_init :: proc(
 ) -> Session {
 	session := Session {
 		seed       = seed.? or_else rand.uint32(),
-		player     = player_init(config.player),
+		player     = player_init(config.player, game_screen_size()),
 		rules      = game_rules_build(config, difficulty, nil),
 		difficulty = difficulty,
 		lives      = DIFFICULTIES[difficulty].lives,
@@ -391,7 +391,7 @@ game_process_modifier_actions :: proc(config: GameConfig, session: ^Session, scr
 game_reload :: proc(config: GameConfig, session: ^Session) {
 	game_session_rebuild(config, session)
 	item_pool_reset_active(session.rules, &session.item_pool)
-	session.player = player_init(config.player)
+	session.player = player_init(config.player, game_screen_size())
 	effects_clear(&session.effects)
 }
 
@@ -445,7 +445,7 @@ game_preview_draw :: proc(
 	screen := game_screen_size()
 	game_background_draw(config, background)
 	combo_bar_draw(screen.x, config.hud.margin, config.fonts.by_kind[.P].font, 0, 0)
-	player_draw(player_init(config.player), config.player)
+	player_draw(player_init(config.player, screen), config.player)
 	effects_hearts_draw(config.hud, DIFFICULTIES[difficulty].lives)
 	game_score_draw(config, 0)
 }

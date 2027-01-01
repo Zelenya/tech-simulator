@@ -22,6 +22,10 @@ Moving :: enum {
 	Right,
 }
 
+// Hitboxes use pixel coordinates within one frame
+PLAYER_FRAME_WIDTH :: 32
+PLAYER_FRAME_HEIGHT :: 42
+
 // Left to right in the player sprite sheet
 PlayerFrame :: enum {
 	Rest,
@@ -50,16 +54,16 @@ PlayerAnimation :: struct {
 }
 
 Player :: struct {
-	x, y:          f32,
-	width, height: f32,
-	moving:        Moving,
-	facing:        Moving,
-	squash_timer:  f32,
-	animation:     PlayerAnimation,
+	x, y:               f32,
+	width, height:      f32,
+	sprite_pixel_scale: k2.Vec2,
+	moving:             Moving,
+	facing:             Moving,
+	squash_timer:       f32,
+	animation:          PlayerAnimation,
 }
 
-player_init :: proc(config: PlayerConfig, scale: f32 = 1) -> Player {
-	screen := game_screen_size()
+player_init :: proc(config: PlayerConfig, screen: k2.Vec2, scale: f32 = 1) -> Player {
 	width := config.width * scale
 	height := config.height * scale
 	return Player {
@@ -67,6 +71,7 @@ player_init :: proc(config: PlayerConfig, scale: f32 = 1) -> Player {
 		y = screen.y - height - config.floor_offset,
 		width = width,
 		height = height,
+		sprite_pixel_scale = {width / PLAYER_FRAME_WIDTH, height / PLAYER_FRAME_HEIGHT},
 		facing = .Right,
 		squash_timer = 0,
 	}
@@ -182,7 +187,7 @@ player_next_pose :: proc(animation: PlayerAnimation) -> PlayerPose {
 
 ai_players_init :: proc(config: PlayerConfig, players: []Player) {
 	screen := game_screen_size()
-	template := player_init(config, AI_PLAYER_SCALE)
+	template := player_init(config, screen, AI_PLAYER_SCALE)
 	start_positions := [AI_PLAYER_COUNT]f32{0.2, 0.4, 0.8}
 	for &player, i in players {
 		player = template
@@ -223,9 +228,6 @@ player_bounds :: proc(player: Player) -> k2.Rect {
 
 // For bad items
 player_hitboxes :: proc(player: Player) -> (head, body: k2.Rect) {
-	SPRITE_WIDTH :: 32 // TODO: How to pass it properly?
-	SPRITE_HEIGHT :: 42
-
 	head_x: f32
 	switch player.animation.pose {
 	case .Idle, .Neutral:
@@ -238,11 +240,10 @@ player_hitboxes :: proc(player: Player) -> (head, body: k2.Rect) {
 
 	head = {head_x, 3, 13, 11}
 	body = {8, 14, 16, 13}
-	if player.facing == .Left do head.x = SPRITE_WIDTH - head.x - head.w
+	if player.facing == .Left do head.x = PLAYER_FRAME_WIDTH - head.x - head.w
 
 	to_screen :: proc(player: Player, box: k2.Rect) -> k2.Rect {
-		sx := player.width / SPRITE_WIDTH
-		sy := player.height / SPRITE_HEIGHT
+		sx, sy := player.sprite_pixel_scale.x, player.sprite_pixel_scale.y
 		return {player.x + box.x * sx, player.y + box.y * sy, box.w * sx, box.h * sy}
 	}
 
@@ -250,12 +251,11 @@ player_hitboxes :: proc(player: Player) -> (head, body: k2.Rect) {
 }
 
 player_draw :: proc(player: Player, config: PlayerConfig) {
-	source := k2.get_texture_rect(config.sprite)
-	source.w /= len(PlayerFrame)
+	source := k2.Rect{0, 0, PLAYER_FRAME_WIDTH, PLAYER_FRAME_HEIGHT}
 	source.x = f32(player_frame(player)) * source.w
 
 	player_box := player_bounds(player)
-	player_draw_shadow(player_box, player.width / source.w)
+	player_draw_shadow(player_box, player.sprite_pixel_scale.x)
 
 	if player.squash_timer > 0 {
 		squashed_h := player_box.h * config.squash_scale_y
