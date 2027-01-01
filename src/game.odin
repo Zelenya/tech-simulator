@@ -57,21 +57,21 @@ DIFFICULTIES := [Difficulty]DifficultyDefinition {
 }
 
 GameRules :: struct {
-	preferred_combo:                u32,
-	good_catch_margin:              f32,
-	item_speed:                     f32,
-	score_base:                     f32,
-	item_hidden_until_screen_ratio: Maybe(f32),
-	item_preference:                Maybe(ItemKind),
-	item_movement:                  ItemMovement,
-	item_spawn_interval:            f32,
-	item_normal_cap:                u8,
+	preferred_combo:     u32,
+	good_catch_margin:   f32,
+	item_speed:          f32,
+	score_base:          f32,
+	item_reveal_height:  Maybe(Percent),
+	item_preference:     Maybe(ItemKind),
+	item_movement:       ItemMovement,
+	item_spawn_interval: f32,
+	item_normal_cap:     u8,
 	// TODO: Not sure this is the right place for it
 	// Revisit when cleaning up the pools of items
-	item_hard_cap:                  u8,
-	show_score:                     bool,
-	item_damage_immune:             bool,
-	final_mode:                     bool,
+	item_hard_cap:       u8,
+	show_score:          bool,
+	item_damage_immune:  bool,
+	final_mode:          bool,
 }
 
 ItemOutcomeSummary :: struct {
@@ -91,19 +91,19 @@ game_rules_build :: proc(
 
 	settings := DIFFICULTIES[difficulty]
 	rules := GameRules {
-		preferred_combo                = 1,
-		good_catch_margin              = 1,
-		item_speed                     = settings.item_speed,
-		score_base                     = 1,
-		item_spawn_interval            = settings.spawn_interval,
-		item_normal_cap                = settings.max_active,
-		item_hard_cap                  = config.item_pool.hard_cap,
-		item_hidden_until_screen_ratio = nil,
-		item_preference                = nil,
-		item_movement                  = .Normal,
-		show_score                     = true,
-		item_damage_immune             = false,
-		final_mode                     = false,
+		preferred_combo     = 1,
+		good_catch_margin   = 1,
+		item_speed          = settings.item_speed,
+		score_base          = 1,
+		item_spawn_interval = settings.spawn_interval,
+		item_normal_cap     = settings.max_active,
+		item_hard_cap       = config.item_pool.hard_cap,
+		item_reveal_height  = nil,
+		item_preference     = nil,
+		item_movement       = .Normal,
+		show_score          = true,
+		item_damage_immune  = false,
+		final_mode          = false,
 	}
 
 	for modifier, i in modifier_picks {
@@ -230,7 +230,11 @@ GameUpdateResult :: enum {
 	GameOver,
 }
 
-game_update :: proc(config: GameConfig, session: ^Session, frame_time: f32) -> GameUpdateResult {
+game_update :: proc(
+	config: GameConfig,
+	session: ^Session,
+	frame_time, keyboard_scale: f32,
+) -> GameUpdateResult {
 	screen := game_screen_size()
 
 	// A long frame can cross both the last heart and the next card
@@ -256,7 +260,7 @@ game_update :: proc(config: GameConfig, session: ^Session, frame_time: f32) -> G
 	session.tutorial.time_left = max(0, session.tutorial.time_left - dt)
 
 	lives_before := session.lives
-	if dt > 0 do game_update_field(config, session, screen, dt)
+	if dt > 0 do game_update_field(config, session, screen, dt, keyboard_scale)
 	modifier_system_update(&session.modifiers, active)
 	game_process_modifier_actions(config, session, screen.x)
 	if dt > 0 do effects_update(config, session.player, &session.effects, dt)
@@ -272,10 +276,15 @@ game_update :: proc(config: GameConfig, session: ^Session, frame_time: f32) -> G
 }
 
 @(private = "file")
-game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2, dt: f32) {
+game_update_field :: proc(
+	config: GameConfig,
+	session: ^Session,
+	screen: k2.Vec2,
+	dt, keyboard_scale: f32,
+) {
 	player := &session.player
 	previous_player_x := player.x
-	player_update(config.player, player, dt)
+	player_update(config.player, player, dt, keyboard_scale)
 	effects_update_floor(config, &session.effects, player^, previous_player_x, screen.x, dt)
 
 	if session.rules.final_mode {
@@ -316,11 +325,7 @@ game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2
 			outcome,
 			result,
 		)
-		modifiers_on_item_outcome(
-			&session.modifiers,
-			session.rules.item_preference,
-			outcome,
-		)
+		modifiers_on_item_outcome(&session.modifiers, session.rules.item_preference, outcome)
 	}
 }
 
@@ -601,6 +606,7 @@ TUTORIALS := [?][2]TutorialLine {
 	{{"Mouse or arrows to move.", INDIGO}, {"Shift + arrows to run.", INDIGO}},
 	{{"We're a family.", INDIGO}, {"Run.", RED}},
 	{{"Work-life balance.", INDIGO}, {"Pick one.", RED}},
+	{{"Salary range.", INDIGO}, {"$1 - $1,000,000", RED}},
 }
 
 @(private = "file")

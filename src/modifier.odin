@@ -23,7 +23,7 @@ TIGHTEN_CV_SCORE_MULTIPLIER :: f32(4)
 SPRAY_AND_PRAY_RATIO_MULTIPLIER :: f32(1.3)
 SPRAY_AND_PRAY_SCORE_DIVISOR :: f32(2)
 
-BLIND_APPLICATION_HIDDEN_RATIO :: f32(0.4)
+BLIND_APPLICATION_REVEAL_HEIGHT :: Percent(40)
 
 GIVE_UP_TIMER :: f32(20)
 GIVE_UP_ONE_HEART_TIMER :: f32(35)
@@ -223,7 +223,7 @@ modifier_apply_rules :: proc(rules: ^GameRules, modifier: ModifierKind) {
 	case .AutomatePipeline:
 		rules.item_movement = .MixedSpeed
 	case .BlindApplication:
-		rules.item_hidden_until_screen_ratio = BLIND_APPLICATION_HIDDEN_RATIO
+		rules.item_reveal_height = BLIND_APPLICATION_REVEAL_HEIGHT
 	case .ImposterSyndrome:
 		rules.show_score = false
 	case .GiveUp:
@@ -275,11 +275,7 @@ modifier_apply_catalog :: proc(
 	}
 }
 
-modifier_activate :: proc(
-	modifiers: ^ModifierSystem,
-	modifier: ModifierKind,
-	lives: i8,
-) {
+modifier_activate :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind, lives: i8) {
 	// Ongoing behavior
 	modifier_runtime_init(modifiers, modifier, lives)
 	// One-off effects
@@ -368,7 +364,9 @@ ModifiersConfig :: struct {
 	give_up_one_heart_description: string,
 }
 
-modifier_cards_load :: proc(allocator: runtime.Allocator) -> (
+modifier_cards_load :: proc(
+	allocator: runtime.Allocator,
+) -> (
 	cards: ModifiersConfig,
 	err: Maybe(string),
 ) {
@@ -426,12 +424,7 @@ modifier_cards_load :: proc(allocator: runtime.Allocator) -> (
 		),
 		.Burnout            = fmt.aprintf(
 			"Earn %s points per catch, but jobs fall %s",
-			modifier_percent_change(
-				BURNOUT_SCORE_MULTIPLIER,
-				"more",
-				"fewer",
-				"the same",
-			),
+			modifier_percent_change(BURNOUT_SCORE_MULTIPLIER, "more", "fewer", "the same"),
 			modifier_speed_change(BURNOUT_SPEED_MULTIPLIER),
 		),
 		.LeetCodeGrind      = fmt.aprintf(

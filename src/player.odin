@@ -5,7 +5,7 @@ import "core:math"
 import "core:math/rand"
 
 AI_PLAYER_COUNT :: 3
-AI_PLAYER_SCALE :: 0.6
+AI_PLAYER_SIZE :: Percent(60)
 
 PLAYER_RUN_SPEED :: 2000
 PLAYER_IDLE_STEP :: 0.350 // 350ms
@@ -13,8 +13,8 @@ PLAYER_LEAN_STEP :: 0.150
 PLAYER_STOP_DELAY :: 0.070 // 70 ms
 PLAYER_SPEED_SMOOTHING :: 0.200 // 200 ms
 
-PLAYER_FULL_LEAN_ENTER :: 0.80 // 80%
-PLAYER_FULL_LEAN_EXIT :: 0.60 // 80%
+PLAYER_FULL_LEAN_ENTER :: Percent(80)
+PLAYER_FULL_LEAN_EXIT :: Percent(60)
 
 Moving :: enum {
 	Idle,
@@ -81,7 +81,7 @@ PlayerInput :: struct {
 	left, right, shift: bool,
 }
 
-player_update :: proc(config: PlayerConfig, player: ^Player, dt: f32) {
+player_update :: proc(config: PlayerConfig, player: ^Player, dt, keyboard_scale: f32) {
 	old_x := player.x
 	if k2.get_mouse_delta().x != 0 do player.x = game_mouse_position().x - config.width / 2
 
@@ -90,16 +90,22 @@ player_update :: proc(config: PlayerConfig, player: ^Player, dt: f32) {
 		right = k2.key_is_held(.Right),
 		shift = .Shift in k2.get_held_modifiers(),
 	}
-	player.x = player_move_x(config, player.x, game_screen_size().x, dt, input)
-	player_update_motion(player, player.x - old_x, config.speed, dt)
+	player.x = player_move_x(config, player.x, game_screen_size().x, dt, input, keyboard_scale)
+	lean_speed := config.speed * keyboard_scale if input.left != input.right else config.speed
+	player_update_motion(player, player.x - old_x, lean_speed, dt)
 }
 
-player_move_x :: proc(config: PlayerConfig, x, screen_width, dt: f32, input: PlayerInput) -> f32 {
+player_move_x :: proc(
+	config: PlayerConfig,
+	x, screen_width, dt: f32,
+	input: PlayerInput,
+	keyboard_scale: f32,
+) -> f32 {
 	max_x := screen_width - config.width
 	x := x
 	if input.left != input.right && dt > 0 {
 		speed := PLAYER_RUN_SPEED if input.shift else config.speed
-		x += (-speed if input.left else speed) * dt
+		x += (-speed if input.left else speed) * keyboard_scale * dt
 		// Finish the last fraction of a pixel without waiting another frame
 		if input.left && x < 1 do return 0
 		if input.right && x > max_x - 1 do return max_x
@@ -176,22 +182,22 @@ player_next_pose :: proc(animation: PlayerAnimation) -> PlayerPose {
 		if animation.stationary_time >= PLAYER_STOP_DELAY + PLAYER_LEAN_STEP do return .Neutral
 		if moving &&
 		   animation.elapsed >= PLAYER_LEAN_STEP &&
-		   animation.smoothed_speed >= PLAYER_FULL_LEAN_ENTER {
+		   animation.smoothed_speed >= percent_scale(PLAYER_FULL_LEAN_ENTER) {
 			return .FullLean
 		}
 	case .FullLean:
-		if !moving || animation.smoothed_speed < PLAYER_FULL_LEAN_EXIT do return .HalfLean
+		if !moving || animation.smoothed_speed < percent_scale(PLAYER_FULL_LEAN_EXIT) do return .HalfLean
 	}
 	return animation.pose
 }
 
 ai_players_init :: proc(config: PlayerConfig, players: []Player) {
 	screen := game_screen_size()
-	template := player_init(config, screen, AI_PLAYER_SCALE)
-	start_positions := [AI_PLAYER_COUNT]f32{0.2, 0.4, 0.8}
+	template := player_init(config, screen, percent_scale(AI_PLAYER_SIZE))
+	start_positions := [AI_PLAYER_COUNT]Percent{20, 40, 80}
 	for &player, i in players {
 		player = template
-		player.x = screen.x * start_positions[i] - player.width / 2
+		player.x = screen.x * percent_scale(start_positions[i]) - player.width / 2
 		player.facing = .Left if rand.float32() < 0.5 else .Right
 	}
 }
@@ -208,8 +214,8 @@ ai_players_update :: proc(config: PlayerConfig, players: []Player, screen_x, dt:
 		} else if rand.float32() < dt * 0.5 {
 			direction = .Right if direction == .Left else .Left
 		}
-		// 15%, 20%, etc. of the player’s speed
-		distance := config.speed * (0.15 + 0.05 * f32(i)) * dt
+		speed := Percent(15 + 5 * i)
+		distance := config.speed * percent_scale(speed) * dt
 		if direction == .Left do distance = -distance
 		old_x := player.x
 		player.x = clamp(player.x + distance, 0, max_x)

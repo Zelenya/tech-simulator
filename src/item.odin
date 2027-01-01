@@ -154,7 +154,7 @@ item_init :: proc(
 	spawn_policy: ItemSpawnPolicy,
 	screen_x: f32,
 ) -> Item {
-	_, starts_hidden := rules.item_hidden_until_screen_ratio.?
+	_, starts_hidden := rules.item_reveal_height.?
 
 	max_x := screen_x - config.width
 	if rules.item_movement == .ErraticMotion {
@@ -250,12 +250,7 @@ item_outcome :: proc(
 	return nil
 }
 
-item_draw :: proc(
-	items_config: ItemsConfig,
-	rules: GameRules,
-	item: Item,
-	flashing: bool,
-) {
+item_draw :: proc(items_config: ItemsConfig, rules: GameRules, item: Item, flashing: bool) {
 	// Use a neutral sprite for hidden items
 	item_config := items_config[ItemKind.Neutral if item.hidden else item.kind]
 
@@ -512,9 +507,9 @@ item_pool_update :: proc(
 		item_update(item, step_dt)
 		item.x = clamp(item.x, 0, max(0, screen.x - item.width))
 
-		hidden_until_ratio, has_hidden_rule := rules.item_hidden_until_screen_ratio.?
+		reveal_height, has_hidden_rule := rules.item_reveal_height.?
 
-		if item.hidden && has_hidden_rule && item.y > screen.y * hidden_until_ratio {
+		if item.hidden && has_hidden_rule && item.y > screen.y * percent_scale(reveal_height) {
 			item.hidden = false
 		}
 

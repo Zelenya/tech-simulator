@@ -296,6 +296,7 @@ menu_draw_rejection_letter :: proc(
 SettingsControl :: enum {
 	Music,
 	Sounds,
+	KeyboardSpeed,
 	Back,
 }
 
@@ -306,36 +307,47 @@ SettingsMenuState :: struct {
 }
 
 @(private = "file")
-VolumeSlider :: struct {
+SettingsSlider :: struct {
 	control: SettingsControl,
 	label:   string,
-	volume:  ^int,
+	value:   ^Percent,
+	minimum: Percent,
 	row:     SliderRow,
+}
+
+@(private = "file")
+slider_fraction :: proc(slider: SettingsSlider) -> f32 {
+	return f32(slider.value^ - slider.minimum) / f32(100 - slider.minimum)
 }
 
 menu_settings :: proc(
 	fonts: FontsConfig,
 	state: ^SettingsMenuState,
 	audio: ^AudioSettings,
+	keyboard_speed: ^Percent,
 ) -> bool {
 	DIALOG :: DialogLayout {
-		size           = {476, 316},
+		size           = {476, 398},
 		side_padding   = 28,
 		title_gap      = 17,
 		bottom_padding = 19,
 	}
 	SLIDER_ROW_GAP :: 28
-	VOLUME_STEP :: 10
+	STEP :: Percent(10)
 
 	font := fonts[.Display].font
 	content := window_draw_dialog(SETTINGS_BUTTON.label, DIALOG, font)
 	back_box := window_footer_button_rect(&content)
-	music_row := window_slider_row(&content)
-	sounds_row := window_slider_row(&content, SLIDER_ROW_GAP)
-
-	sliders := [?]VolumeSlider {
-		{.Music, "music", &audio.music, music_row},
-		{.Sounds, "sounds", &audio.sounds, sounds_row},
+	sliders := [?]SettingsSlider {
+		{.Music, "music", &audio.music, 0, window_slider_row(&content)},
+		{.Sounds, "sounds", &audio.sounds, 0, window_slider_row(&content, SLIDER_ROW_GAP)},
+		{
+			.KeyboardSpeed,
+			"keyboard speed",
+			keyboard_speed,
+			50,
+			window_slider_row(&content, SLIDER_ROW_GAP),
+		},
 	}
 
 	mouse := game_mouse_position()
@@ -348,7 +360,7 @@ menu_settings :: proc(
 		hovered = .Back
 	} else if moved || pressed {
 		for slider in sliders {
-			thumb := window_slider_thumb(slider.row.track, audio_gain(slider.volume^))
+			thumb := window_slider_thumb(slider.row.track, slider_fraction(slider))
 			on_thumb := k2.point_in_rect(mouse, thumb)
 			if on_thumb || k2.point_in_rect(mouse, slider.row.track) {
 				hovered = slider.control
@@ -377,30 +389,31 @@ menu_settings :: proc(
 
 	for slider in sliders {
 		selected := state.selected == slider.control
-		volume := slider.volume
 		if selected && !back {
+			value := int(slider.value^)
 			switch {
 			case dragging:
 				travel := window_slider_travel(slider.row.track)
 				fraction := clamp((mouse.x - grab_offset - travel.x) / travel.w, 0, 1)
-				volume^ = int(math.round(fraction * AUDIO_MAX_PERCENT))
+				value = int(slider.minimum) + int(math.round(fraction * f32(100 - slider.minimum)))
 				if !k2.mouse_button_is_held(.Left) do state.grab_offset = nil
 			case k2.key_went_down(.Left):
-				volume^ = max(volume^ - VOLUME_STEP, 0)
+				value -= int(STEP)
 			case k2.key_went_down(.Right):
-				volume^ = min(volume^ + VOLUME_STEP, AUDIO_MAX_PERCENT)
+				value += int(STEP)
 			case k2.key_went_down(.Home):
-				volume^ = 0
+				value = int(slider.minimum)
 			case k2.key_went_down(.End):
-				volume^ = AUDIO_MAX_PERCENT
+				value = 100
 			}
+			slider.value^ = Percent(clamp(value, int(slider.minimum), 100))
 		}
 		window_draw_slider(
 			slider.row,
 			slider.label,
-			fmt.tprintf("%d%%", volume^),
+			fmt.tprintf("%d%%", slider.value^),
 			font,
-			audio_gain(volume^),
+			slider_fraction(slider),
 			selected,
 		)
 	}

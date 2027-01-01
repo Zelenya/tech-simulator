@@ -3,11 +3,9 @@ package game
 import k2 "../karl2d"
 import "core:fmt"
 
-AUDIO_MAX_PERCENT :: 100
-
 AudioSettings :: struct {
-	music:  int,
-	sounds: int,
+	music:  Percent,
+	sounds: Percent,
 }
 
 AudioState :: struct {
@@ -17,7 +15,7 @@ AudioState :: struct {
 
 audio_init :: proc() -> AudioState {
 	audio := AudioState {
-		settings = {music = 20, sounds = AUDIO_MAX_PERCENT},
+		settings = {music = 20, sounds = 100},
 	}
 	music_stream, err := load_music_from("walking-jazz")
 	if err != nil {
@@ -27,7 +25,7 @@ audio_init :: proc() -> AudioState {
 
 	audio.music_stream = music_stream
 	k2.set_audio_stream_loop(audio.music_stream, true)
-	k2.set_audio_stream_volume(audio.music_stream, audio_gain(audio.settings.music))
+	k2.set_audio_stream_volume(audio.music_stream, percent_scale(audio.settings.music))
 	k2.play_audio_stream(audio.music_stream)
 	audio_update(audio)
 	return audio
@@ -45,7 +43,7 @@ audio_set_settings :: proc(audio: ^AudioState, settings: AudioSettings, sounds: 
 	previous := audio.settings
 	audio.settings = settings
 	if settings.music != previous.music && audio.music_stream != k2.AUDIO_STREAM_NONE {
-		k2.set_audio_stream_volume(audio.music_stream, audio_gain(settings.music))
+		k2.set_audio_stream_volume(audio.music_stream, percent_scale(settings.music))
 	}
 	if settings.sounds != previous.sounds {
 		if previous.sounds == 0 {
@@ -57,10 +55,6 @@ audio_set_settings :: proc(audio: ^AudioState, settings: AudioSettings, sounds: 
 }
 
 audio_apply_sound_settings :: proc(audio: AudioState, sounds: SoundsConfig) {
-	gain := audio_gain(audio.settings.sounds)
+	gain := percent_scale(audio.settings.sounds)
 	for sound in sounds do k2.set_sound_volume(sound, gain)
-}
-
-audio_gain :: proc(percent: int) -> f32 {
-	return f32(percent) / 100
 }

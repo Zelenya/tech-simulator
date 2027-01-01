@@ -5,13 +5,20 @@ import "base:runtime"
 import "core:fmt"
 import "core:math/rand"
 
+Percent :: distinct u8
+
+percent_scale :: proc(value: Percent) -> f32 {
+	return f32(value) / 100
+}
+
 AppState :: struct {
-	scene:      Scene,
-	overlay:    Overlay,
-	background: BackgroundLayout,
-	session:    Session,
-	best_score: Maybe(u32),
-	next_tip:   int,
+	scene:          Scene,
+	overlay:        Overlay,
+	background:     BackgroundLayout,
+	session:        Session,
+	best_score:     Maybe(u32),
+	next_tip:       int,
+	keyboard_speed: Percent,
 }
 
 PlayingScreen :: struct {}
@@ -55,6 +62,7 @@ app_finish_run :: proc(app: ^AppState) {
 }
 
 app_init :: proc(app: ^AppState, config: GameConfig, allocator: runtime.Allocator) {
+	app.keyboard_speed = 100
 	when DESKTOP_DEBUG {
 		if session, loaded := debug_session_init(allocator, config).?; loaded {
 			fmt.printfln("Loaded a game session from snapshot")
@@ -193,7 +201,7 @@ app_frame :: proc(
 
 	session := &app.session
 	if _, playing := app.scene.(PlayingScreen); playing && app.overlay == nil {
-		update := game_update(config, session, dt)
+		update := game_update(config, session, dt, percent_scale(app.keyboard_speed))
 		game_draw(config, app.background, session^)
 		switch update {
 		case .Continue:
@@ -218,7 +226,7 @@ app_frame :: proc(
 		return app_menu_action(app, action, config, allocator)
 	case SettingsMenuState:
 		audio_settings := audio.settings
-		if menu_settings(config.fonts, &overlay, &audio_settings) {
+		if menu_settings(config.fonts, &overlay, &audio_settings, &app.keyboard_speed) {
 			if title, from_title := &app.scene.(TitleMenuState); from_title {
 				title.selected = FIRST_MENU_ROW
 				app.overlay = nil
@@ -245,8 +253,11 @@ app_frame :: proc(
 			free_all(allocator)
 			app.overlay = nil
 			run := game_init(allocator, config, choice)
-			run.tutorial = Tutorial{index = app.next_tip, time_left = TUTORIAL_DURATION}
-			// Show the rules and controls once per launch, then alternate the jokes.
+			run.tutorial = Tutorial {
+				index     = app.next_tip,
+				time_left = TUTORIAL_DURATION,
+			}
+			// Show the rules and controls once per launch, then cycle through the jokes.
 			app.next_tip += 1
 			if app.next_tip == len(TUTORIALS) do app.next_tip = 2
 			app_begin_session(app, config, run)
