@@ -154,12 +154,12 @@ wave_menu_update :: proc(menu: ^WaveMenu($Kind), sounds: SoundsConfig, dt: f32) 
 
 		// Start a pick or play a sound
 		if menu.selected != nil && (direct_pick != nil || confirm) {
-			k2.play_sound(sounds.by_kind[.WaveNext])
+			k2.play_sound(sounds[.WaveNext])
 			menu.pick_elapsed = 0
 		} else if menu.selected != nil && menu.selected != previous {
-			k2.play_sound(sounds.by_kind[.CardHover])
+			k2.play_sound(sounds[.CardHover])
 		} else if wave_menu_dealt_count(menu^) > previous_count {
-			k2.play_sound(sounds.by_kind[.CardDeal])
+			k2.play_sound(sounds[.CardDeal])
 		}
 	}
 
@@ -261,11 +261,11 @@ wave_card_draw :: proc(
 	body := wave_card_box(face, config.description_box, config.scale)
 	punch_field := wave_card_box(face, PUNCH_FIELD_IN_SPRITE, config.scale)
 	wave_card_draw_icon(card.sprite, icon)
-	wave_card_draw_text(card.title, title, fonts.by_kind[.CardTitle], center_y = true)
+	wave_card_draw_text(card.title, title, fonts[.CardTitle], center_y = true)
 	wave_card_draw_text(
 		card.description,
 		body,
-		fonts.by_kind[.CardBody],
+		fonts[.CardBody],
 		line_gap = -4,
 		punch_field = punch_field,
 		stock_tint = card.stock_tint,

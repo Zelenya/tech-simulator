@@ -93,21 +93,12 @@ app_reload_config :: proc(
 		required_waves := len(session.modifier_picks) + 1
 		if _, picking := app.scene.(WaveMenu(ModifierKind)); picking do required_waves += 1
 
-		if issue, rejected := game_reload_check(candidate.value, session, required_waves).?;
-		   rejected {
-			switch reason in issue {
-			case ReloadMissingWaves:
-				fmt.eprintfln(
-					"Config reload rejected: need %v waves, got %v",
-					reason.required,
-					reason.available,
-				)
-			case ReloadMissingItem:
-				fmt.eprintfln(
-					"Config reload rejected: pending spawn requires item %v",
-					reason.kind,
-				)
-			}
+		if len(candidate.value.waves) < required_waves {
+			fmt.eprintfln(
+				"Config reload rejected: need %v waves, got %v",
+				required_waves,
+				len(candidate.value.waves),
+			)
 			game_config_snapshot_destroy(candidate)
 			return current
 		}

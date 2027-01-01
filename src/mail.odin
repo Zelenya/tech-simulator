@@ -60,7 +60,7 @@ mail_sprite :: proc(texture: k2.Texture, box: k2.Rect, extent: f32 = MAIL_ICON_S
 
 mail_attachments :: proc(bar: k2.Rect, config: GameConfig, new_best: bool) {
 	k2.draw_rect({bar.x, bar.y, bar.w, 2}, RAISED_BEVEL.face)
-	font := config.fonts.by_kind[.H1].font
+	font := config.fonts[.Display].font
 	row := k2.rect_shrink(bar, 1, 0)
 	row.h -= WINDOW_GAP
 	clip := k2.rect_cut_left(&row, MAIL_ICON_SIZE, 0)
@@ -112,8 +112,8 @@ mail_draw_report :: proc(
 	count: int,
 ) {
 	bar := top
-	font := config.fonts.by_kind[.H1].font
-	value_font := config.fonts.by_kind[.CardTitle]
+	font := config.fonts[.Display].font
+	value_font := config.fonts[.CardTitle]
 	mail_header(bar, font, "Run summary")
 	stats := [?]struct {
 		label, value: string,

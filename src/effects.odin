@@ -134,7 +134,7 @@ effects_hearts_draw :: proc(hud: HudConfig, lives: i8, timers: HeartTimers = {})
 
 effects_on_combo_tier_up :: proc(effects: ^Effects, sounds: SoundsConfig, now: f32) {
 	effects.combo_ripple_until = now + COMBO_FULL_HOLD
-	k2.play_sound(sounds.by_kind[.ComboTierUp])
+	k2.play_sound(sounds[.ComboTierUp])
 }
 
 effects_on_item_outcome :: proc(
@@ -149,20 +149,20 @@ effects_on_item_outcome :: proc(
 
 	switch outcome.kind {
 	case .CaughtGood:
-		k2.play_sound(config.sounds.by_kind[.CatchGood])
+		k2.play_sound(config.sounds[.CatchGood])
 		popup := outcome.catch_point - {0, 10}
 		effects_floating_text_spawn(&effects.floating_texts, popup, summary)
 	case .CaughtBad:
-		k2.play_sound(config.sounds.by_kind[.CatchBad])
+		k2.play_sound(config.sounds[.CatchBad])
 		effects_bad_catch_burst(config.effects, effects, outcome.catch_point)
 		if summary.lives_delta < 0 {
 			effects_set_hit(config.effects, effects, RED)
 		}
 	case .CaughtNeutral:
-		k2.play_sound(config.sounds.by_kind[.CatchDull])
+		k2.play_sound(config.sounds[.CatchDull])
 	case .MissedGood:
 		if summary.lives_delta < 0 {
-			k2.play_sound(config.sounds.by_kind[.MissGood])
+			k2.play_sound(config.sounds[.MissGood])
 			effects_set_hit(config.effects, effects, CREAM)
 		}
 	case .MissedOther:
@@ -210,7 +210,7 @@ effects_draw_foreground :: proc(config: GameConfig, rules: GameRules, effects: E
 	}
 
 	for text in effects.floating_texts {
-		if text.active do effects_floating_text_draw(config.effects, text, config.fonts.by_kind[.P].font)
+		if text.active do effects_floating_text_draw(config.effects, text, config.fonts[.UI].font)
 	}
 }
 
@@ -317,7 +317,7 @@ effects_item_flash_update :: proc(config: EffectsConfig, effects: ^Effects, dt: 
 
 effects_item_flash_draw :: proc(
 	effects_config: EffectsConfig,
-	items_config: map[ItemKind]ItemConfig,
+	items_config: ItemsConfig,
 	rules: GameRules,
 	flashing_item: ItemFlash,
 ) {

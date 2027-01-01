@@ -110,7 +110,7 @@ game_rules_build :: proc(
 		wave := config.waves[i + 1]
 		rules.item_speed *= wave.speed_multiplier
 		rules.item_spawn_interval *= wave.spawn_multiplier
-		modifier_apply_rules(config, &rules, modifier)
+		modifier_apply_rules(&rules, modifier)
 	}
 
 	return rules
@@ -235,10 +235,7 @@ game_update :: proc(config: GameConfig, session: ^Session, frame_time: f32) -> G
 
 	// A long frame can cross both the last heart and the next card
 	active := max(0, f64(frame_time))
-	until_loss, interval, giving_up := modifier_give_up_clock(
-		session.modifiers,
-		config.modifier_effects,
-	)
+	until_loss, interval, giving_up := modifier_give_up_clock(session.modifiers)
 	if giving_up && session.lives > 0 {
 		active = min(active, until_loss + f64(session.lives - 1) * interval)
 	}
@@ -247,7 +244,7 @@ game_update :: proc(config: GameConfig, session: ^Session, frame_time: f32) -> G
 	wave := len(session.modifier_picks)
 	timed := !session.rules.final_mode && wave + 1 < len(config.waves)
 	duration := config.waves[wave].duration
-	if session.ai_deferred do duration = config.modifier_effects.continue_timer
+	if session.ai_deferred do duration = CONTINUE_TIMER
 
 	remaining := max(0, f64(duration) - session.wave_timer)
 	wave_ended := timed && active >= remaining
@@ -260,7 +257,7 @@ game_update :: proc(config: GameConfig, session: ^Session, frame_time: f32) -> G
 
 	lives_before := session.lives
 	if dt > 0 do game_update_field(config, session, screen, dt)
-	modifier_system_update(config.modifier_effects, &session.modifiers, active)
+	modifier_system_update(&session.modifiers, active)
 	game_process_modifier_actions(config, session, screen.x)
 	if dt > 0 do effects_update(config, session.player, &session.effects, dt)
 	if session.lives != lives_before {
@@ -268,7 +265,7 @@ game_update :: proc(config: GameConfig, session: ^Session, frame_time: f32) -> G
 	}
 
 	if session.lives <= 0 {
-		k2.play_sound(config.sounds.by_kind[.GameOver])
+		k2.play_sound(config.sounds[.GameOver])
 		return .GameOver
 	}
 	return .ChooseModifier if wave_ended else .Continue
@@ -320,7 +317,6 @@ game_update_field :: proc(config: GameConfig, session: ^Session, screen: k2.Vec2
 			result,
 		)
 		modifiers_on_item_outcome(
-			config.modifier_effects,
 			&session.modifiers,
 			session.rules.item_preference,
 			outcome,
@@ -395,43 +391,6 @@ game_reload :: proc(config: GameConfig, session: ^Session) {
 	effects_clear(&session.effects)
 }
 
-ReloadMissingWaves :: struct {
-	required:  int,
-	available: int,
-}
-
-ReloadMissingItem :: struct {
-	kind: ItemKind,
-}
-
-GameReloadIssue :: union {
-	ReloadMissingWaves,
-	ReloadMissingItem,
-}
-
-game_reload_check :: proc(
-	config: GameConfig,
-	session: ^Session,
-	required_waves: int,
-) -> Maybe(GameReloadIssue) {
-	if len(config.waves) < required_waves {
-		return ReloadMissingWaves{required = required_waves, available = len(config.waves)}
-	}
-
-	for i in 0 ..< queue.len(session.modifiers.pending_actions) {
-		switch action in queue.get(&session.modifiers.pending_actions, i) {
-		case SpawnItemAction:
-			kind, explicit_kind := action.item_kind.?
-			if explicit_kind && kind not_in config.items {
-				return ReloadMissingItem{kind = kind}
-			}
-		case ChangeLivesAction:
-		}
-	}
-
-	return nil
-}
-
 format_score :: proc(score: u32) -> string {
 	if score < 1000 do return fmt.tprint(score)
 	return fmt.tprintf("%s,%03d", format_score(score / 1000), score % 1000)
@@ -444,7 +403,7 @@ game_preview_draw :: proc(
 ) {
 	screen := game_screen_size()
 	game_background_draw(config, background)
-	combo_bar_draw(screen.x, config.hud.margin, config.fonts.by_kind[.P].font, 0, 0)
+	combo_bar_draw(screen.x, config.hud.margin, config.fonts[.UI].font, 0, 0)
 	player_draw(player_init(config.player, screen), config.player)
 	effects_hearts_draw(config.hud, DIFFICULTIES[difficulty].lives)
 	game_score_draw(config, 0)
@@ -468,7 +427,7 @@ game_draw :: proc(config: GameConfig, background: BackgroundLayout, session: Ses
 	// The HUD should be fixed during the shake
 	set_game_camera()
 	screen := game_screen_size()
-	hud_font := config.fonts.by_kind[.P].font
+	hud_font := config.fonts[.UI].font
 	margin := config.hud.margin
 
 	ripple_left := max(0, session.effects.combo_ripple_until - f32(session.elapsed_time))
@@ -480,7 +439,7 @@ game_draw :: proc(config: GameConfig, background: BackgroundLayout, session: Ses
 
 @(private = "file")
 game_score_draw :: proc(config: GameConfig, score: u32) {
-	hud_font := config.fonts.by_kind[.P].font
+	hud_font := config.fonts[.UI].font
 	margin := config.hud.margin
 	PADDING_X :: 12
 	TEXT_SIZE :: 28
@@ -503,7 +462,7 @@ game_give_up_timer_draw :: proc(
 ) {
 	if lives <= 0 do return
 
-	remaining, interval, active := modifier_give_up_clock(modifiers, config.modifier_effects)
+	remaining, interval, active := modifier_give_up_clock(modifiers)
 	if !active do return
 
 	hud := config.hud
@@ -542,8 +501,8 @@ game_background_layout :: proc(
 	GAP :: 24
 
 	// Place the whiteboard above the floor on the left
-	floor_y := screen.y - config.background.pieces[.Floor].height
-	whiteboard := config.background.pieces[.Whiteboard]
+	floor_y := screen.y - config.background[.Floor].height
+	whiteboard := config.background[.Whiteboard]
 	layout.board = {
 		x = GAP,
 		y = floor_y - whiteboard.height - GAP,
@@ -557,7 +516,7 @@ game_background_layout :: proc(
 	windows_top := config.hud.margin + COMBO_PANEL_HEIGHT + GAP
 	windows_bottom := min(floor_y, player_top) - GAP
 	// Split the room into columns to place windows there without overlap
-	window := config.background.pieces[.Window]
+	window := config.background[.Window]
 	window_count := cap(layout.windows)
 	column_width := (screen.x - GAP) / f32(window_count)
 	// Fit whole pixels so rounding the window size cannot reverse the x range.
@@ -587,10 +546,10 @@ game_background_draw :: proc(
 	tutorial: Tutorial = {},
 ) {
 	screen := game_screen_size()
-	floor := config.background.pieces[.Floor]
-	wall := config.background.pieces[.Wall]
-	window := config.background.pieces[.Window]
-	whiteboard := config.background.pieces[.Whiteboard]
+	floor := config.background[.Floor]
+	wall := config.background[.Wall]
+	window := config.background[.Window]
+	whiteboard := config.background[.Whiteboard]
 	floor_y := screen.y - floor.height
 
 	floor_cols := int(screen.x / floor.width) + 1
@@ -624,7 +583,7 @@ game_background_draw :: proc(
 	}
 	board := layout.board
 	k2.draw_texture_fit(whiteboard.sprite, k2.get_texture_rect(whiteboard.sprite), board)
-	if tutorial.time_left > 0 do game_tutorial_draw(board, config.fonts.by_kind[.P], tutorial)
+	if tutorial.time_left > 0 do game_tutorial_draw(board, config.fonts[.UI], tutorial)
 }
 
 Tutorial :: struct {

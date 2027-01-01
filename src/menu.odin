@@ -55,7 +55,7 @@ menu_title :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
 	} else {
 		buttons := [?]MenuButton{{"start", .NewRun}, SETTINGS_BUTTON, QUIT_BUTTON}
 	}
-	title := fonts.by_kind[.H1]
+	title := fonts[.Display]
 	text_size := title.size * TITLE_SCALE
 	heading_size := k2.measure_text(HEADING, text_size, title.font)
 	heading_position, rows := menu_button_layout(heading_size, len(buttons))
@@ -105,9 +105,7 @@ menu_papers_init :: proc() -> MenuPapers {
 menu_title_draw_papers :: proc(config: GameConfig, papers: ^MenuPapers, dt: f32) {
 	MAX_TILT_RADIANS :: 0.10
 
-	document, found := config.items[.Normal]
-	if !found do return
-	sprite := document.sprite
+	sprite := config.items[.Normal].sprite
 	source := k2.get_texture_rect(sprite)
 	aspect := source.w / source.h
 	screen := game_screen_size()
@@ -152,7 +150,7 @@ menu_pause :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
 		SETTINGS_BUTTON,
 		MenuButton{"main menu", .MainMenu} if ODIN_OS == .JS else QUIT_BUTTON,
 	}
-	font := fonts.by_kind[.H1].font
+	font := fonts[.Display].font
 	content := window_draw_dialog("coffee break", DIALOG, font)
 	rows: [len(buttons)]k2.Rect
 	row_height := (content.h - (len(rows) - 1) * BUTTON_GAP) / len(rows)
@@ -194,7 +192,7 @@ menu_gameover :: proc(
 	layout := DIALOG
 	layout.size.x = min(layout.size.x, screen.x - 2 * DIALOG.side_padding)
 	title, content := window_draw_dialog_frame(layout)
-	font := config.fonts.by_kind[.H1].font
+	font := config.fonts[.Display].font
 	envelope := config.items[.Neutral].sprite
 	icon := k2.rect_cut_left(&title, f32(envelope.width) + MAIL_SPACING, 0)
 	icon.y += math.round((icon.h - f32(envelope.height)) / 2)
@@ -263,7 +261,7 @@ menu_draw_rejection_letter :: proc(
 	rail = k2.rect_shrink(rail, 0, 2)
 	if view.w <= 0 do return
 
-	font := config.fonts.by_kind[.P]
+	font := config.fonts[.UI]
 	width: f32
 	for line in BODY do width = max(width, k2.measure_text(line, font.size, font.font).x)
 	size := font.size * clamp((view.w - 22) / width, 0, 1)
@@ -329,7 +327,7 @@ menu_settings :: proc(
 	SLIDER_ROW_GAP :: 28
 	VOLUME_STEP :: 10
 
-	font := fonts.by_kind[.H1].font
+	font := fonts[.Display].font
 	content := window_draw_dialog(SETTINGS_BUTTON.label, DIALOG, font)
 	back_box := window_footer_button_rect(&content)
 	music_row := window_slider_row(&content)

@@ -99,7 +99,7 @@ item_catalog_build :: proc(config: GameConfig, modifier_picks: []ModifierKind) -
 	catalog := ItemCatalog {
 		good_to_bad_ratio = config.item_pool.good_to_bad_ratio,
 	}
-	for kind, item in config.items {
+	for item, kind in config.items {
 		catalog.by_kind[kind] = ItemDef {
 			shape  = item.shape,
 			weight = item.weight,
@@ -109,12 +109,9 @@ item_catalog_build :: proc(config: GameConfig, modifier_picks: []ModifierKind) -
 
 	preference: Maybe(ItemKind)
 	for modifier in modifier_picks {
-		new_preference, changes_preference := modifier_preference(
-			config.modifier_effects,
-			modifier,
-		).?
+		new_preference, changes_preference := modifier_preference(modifier).?
 		if changes_preference do preference = new_preference
-		modifier_apply_catalog(config.modifier_effects, preference, &catalog, modifier)
+		modifier_apply_catalog(preference, &catalog, modifier)
 	}
 
 	for def, kind in catalog.by_kind {
@@ -254,7 +251,7 @@ item_outcome :: proc(
 }
 
 item_draw :: proc(
-	items_config: map[ItemKind]ItemConfig,
+	items_config: ItemsConfig,
 	rules: GameRules,
 	item: Item,
 	flashing: bool,
@@ -429,7 +426,7 @@ item_pool_init :: proc(
 
 @(private = "file")
 item_pool_spawn_due :: proc(
-	items_config: map[ItemKind]ItemConfig,
+	items_config: ItemsConfig,
 	rules: GameRules,
 	item_catalog: ItemCatalog,
 	item_pool: ^ItemPool,
@@ -460,7 +457,7 @@ item_pool_spawn_due :: proc(
 }
 
 item_pool_try_spawn :: proc(
-	items_config: map[ItemKind]ItemConfig,
+	items_config: ItemsConfig,
 	rules: GameRules,
 	item_catalog: ItemCatalog,
 	item_pool: ^ItemPool,
@@ -485,7 +482,7 @@ item_pool_try_spawn :: proc(
 // Catch outcomes borrow the human player or an element of ai_players
 // (because we need to know who/what to animate later)
 item_pool_update :: proc(
-	items_config: map[ItemKind]ItemConfig,
+	items_config: ItemsConfig,
 	rules: GameRules,
 	player: ^Player,
 	item_catalog: ItemCatalog,

@@ -50,7 +50,7 @@ audio_set_settings :: proc(audio: ^AudioState, settings: AudioSettings, sounds: 
 	if settings.sounds != previous.sounds {
 		if previous.sounds == 0 {
 			// Karl2D pauses silent effects, so we should discard them before raising the gain
-			for _, sound in sounds.by_kind do k2.stop_sound(sound)
+			for sound in sounds do k2.stop_sound(sound)
 		}
 		audio_apply_sound_settings(audio^, sounds)
 	}
@@ -58,7 +58,7 @@ audio_set_settings :: proc(audio: ^AudioState, settings: AudioSettings, sounds: 
 
 audio_apply_sound_settings :: proc(audio: AudioState, sounds: SoundsConfig) {
 	gain := audio_gain(audio.settings.sounds)
-	for _, sound in sounds.by_kind do k2.set_sound_volume(sound, gain)
+	for sound in sounds do k2.set_sound_volume(sound, gain)
 }
 
 audio_gain :: proc(percent: int) -> f32 {

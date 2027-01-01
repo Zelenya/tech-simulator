@@ -7,6 +7,38 @@ import "core:fmt"
 import "core:math"
 import "core:math/rand"
 
+PET_PROJECT_CATCH_COUNT :: u32(4)
+ASK_FOR_REFERRAL_WEIGHT_MULTIPLIER :: int(3)
+FILE_UNEMPLOYMENT_LIVES_DELTA :: i8(1)
+
+HIRING_FREEZE_SPEED_MULTIPLIER :: f32(0.7)
+BURNOUT_SPEED_MULTIPLIER :: f32(1.35)
+BURNOUT_SCORE_MULTIPLIER :: f32(1.55)
+
+LEET_CODE_RATIO_MULTIPLIER :: f32(1.2)
+LOWER_QUALITY_BAR_RATIO_MULTIPLIER :: f32(1.25)
+LOWER_QUALITY_BAR_LIVES_DELTA :: i8(-1)
+TIGHTEN_CV_RATIO_MULTIPLIER :: f32(0.5)
+TIGHTEN_CV_SCORE_MULTIPLIER :: f32(4)
+SPRAY_AND_PRAY_RATIO_MULTIPLIER :: f32(1.3)
+SPRAY_AND_PRAY_SCORE_DIVISOR :: f32(2)
+
+BLIND_APPLICATION_HIDDEN_RATIO :: f32(0.4)
+
+GIVE_UP_TIMER :: f32(20)
+GIVE_UP_ONE_HEART_TIMER :: f32(35)
+CONTINUE_TIMER :: f32(20)
+
+RECRUITER_SPAWN_TIMER :: f32(30)
+RECRUITER_SPAWN_INTERVAL :: f32(1)
+
+#assert(ASK_FOR_REFERRAL_WEIGHT_MULTIPLIER > 0)
+#assert(LEET_CODE_RATIO_MULTIPLIER >= 0 && LOWER_QUALITY_BAR_RATIO_MULTIPLIER >= 0)
+#assert(TIGHTEN_CV_RATIO_MULTIPLIER >= 0 && SPRAY_AND_PRAY_RATIO_MULTIPLIER >= 0)
+#assert(SPRAY_AND_PRAY_SCORE_DIVISOR > 0)
+#assert(GIVE_UP_TIMER > 0 && GIVE_UP_ONE_HEART_TIMER > 0 && CONTINUE_TIMER > 0)
+#assert(RECRUITER_SPAWN_INTERVAL > 0)
+
 PetProjectModifier :: struct {
 	catches: u32,
 }
@@ -58,11 +90,7 @@ modifier_system_init :: proc(allocator: runtime.Allocator, max_picks: int) -> Mo
 	}
 }
 
-modifier_system_update :: proc(
-	modifier_config: ModifierEffectsConfig,
-	modifiers: ^ModifierSystem,
-	dt: f64,
-) {
+modifier_system_update :: proc(modifiers: ^ModifierSystem, dt: f64) {
 	i := 0
 	for i < len(modifiers.runtime_states) {
 		has_expired := false
@@ -70,8 +98,7 @@ modifier_system_update :: proc(
 		switch &state in &modifiers.runtime_states[i] {
 		case PetProjectModifier:
 		case GiveUpModifier:
-			interval := modifier_give_up_interval(state, modifier_config)
-			if interval <= 0 do break
+			interval := modifier_give_up_interval(state)
 			state.elapsed += dt
 			if state.elapsed >= interval {
 				loss := i8(min(state.elapsed / interval, f64(max(i8))))
@@ -79,12 +106,11 @@ modifier_system_update :: proc(
 				state.elapsed = math.mod(state.elapsed, interval)
 			}
 		case RecruiterSpamModifier:
-			duration := f64(modifier_config.recruiter_spawn_timer)
+			duration := f64(RECRUITER_SPAWN_TIMER)
 			state.elapsed = min(state.elapsed + dt, duration)
 			has_expired = state.elapsed >= duration
 
-			interval := f64(modifier_config.recruiter_spawn_rate)
-			if interval <= 0 do break
+			interval := f64(RECRUITER_SPAWN_INTERVAL)
 			due := int(state.elapsed / interval)
 			for state.spawned < due {
 				queue.push_back(&modifiers.pending_actions, SpawnItemAction{ItemKind.Neutral})
@@ -104,7 +130,6 @@ modifier_queue_live_change :: proc(modifiers: ^ModifierSystem, delta: i8) {
 }
 
 modifiers_on_item_outcome :: proc(
-	modifier_config: ModifierEffectsConfig,
 	modifiers: ^ModifierSystem,
 	item_preference: Maybe(ItemKind),
 	outcome: ItemOutcome,
@@ -115,7 +140,7 @@ modifiers_on_item_outcome :: proc(
 			if outcome.kind == .CaughtGood {
 				state.catches += 1
 
-				if state.catches >= modifier_config.add_pet_project_catch_number {
+				if state.catches >= PET_PROJECT_CATCH_COUNT {
 					state.catches = 0
 					queue.push_back(&modifiers.pending_actions, SpawnItemAction{item_preference})
 				}
@@ -156,52 +181,49 @@ ModifierKind :: enum {
 
 modifier_give_up_clock :: proc(
 	modifiers: ModifierSystem,
-	effects: ModifierEffectsConfig,
 ) -> (
 	remaining, interval: f64,
 	active: bool,
 ) {
 	for modifier in modifiers.runtime_states {
 		if state, ok := modifier.(GiveUpModifier); ok {
-			interval = modifier_give_up_interval(state, effects)
-			return max(0, interval - state.elapsed), interval, interval > 0
+			interval = modifier_give_up_interval(state)
+			return max(0, interval - state.elapsed), interval, true
 		}
 	}
 	return 0, 0, false
 }
 
-modifier_give_up_interval :: proc(state: GiveUpModifier, effects: ModifierEffectsConfig) -> f64 {
-	return f64(effects.give_up_one_heart_timer if state.one_heart_start else effects.give_up_timer)
+modifier_give_up_interval :: proc(state: GiveUpModifier) -> f64 {
+	return f64(GIVE_UP_ONE_HEART_TIMER if state.one_heart_start else GIVE_UP_TIMER)
 }
 
-modifier_apply_rules :: proc(config: GameConfig, rules: ^GameRules, modifier: ModifierKind) {
-	effects := config.modifier_effects
-
+modifier_apply_rules :: proc(rules: ^GameRules, modifier: ModifierKind) {
 	// These have special handling so we can reuse a bit of that code
-	preference, changes_preference := modifier_preference(effects, modifier).?
+	preference, changes_preference := modifier_preference(modifier).?
 	if changes_preference do rules.item_preference = preference
 
 	#partial switch modifier {
 	case .GiveConferenceTalk:
 		rules.preferred_combo = 3
 	case .HiringFreeze:
-		rules.item_speed *= effects.hiring_freeze_item_speed_multiplier
+		rules.item_speed *= HIRING_FREEZE_SPEED_MULTIPLIER
 		rules.item_normal_cap = u8(min(int(rules.item_normal_cap) + 1, int(rules.item_hard_cap)))
 
 	case .Burnout:
-		rules.item_speed *= effects.burnout_item_speed_multiplier
-		rules.score_base *= effects.burnout_score_base_multiplier
+		rules.item_speed *= BURNOUT_SPEED_MULTIPLIER
+		rules.score_base *= BURNOUT_SCORE_MULTIPLIER
 	case .LeetCodeGrind:
 		rules.item_movement = .ErraticMotion
 	case .TightenCV:
-		rules.score_base *= effects.tighten_cv_score_base_multiplier
+		rules.score_base *= TIGHTEN_CV_SCORE_MULTIPLIER
 	case .SprayAndPray:
-		rules.score_base /= effects.spray_and_pray_score_base_divisor
+		rules.score_base /= SPRAY_AND_PRAY_SCORE_DIVISOR
 
 	case .AutomatePipeline:
 		rules.item_movement = .MixedSpeed
 	case .BlindApplication:
-		rules.item_hidden_until_screen_ratio = effects.blind_application_hidden_ratio
+		rules.item_hidden_until_screen_ratio = BLIND_APPLICATION_HIDDEN_RATIO
 	case .ImposterSyndrome:
 		rules.show_score = false
 	case .GiveUp:
@@ -211,26 +233,22 @@ modifier_apply_rules :: proc(config: GameConfig, rules: ^GameRules, modifier: Mo
 	}
 }
 
-modifier_preference :: proc(
-	effects: ModifierEffectsConfig,
-	modifier: ModifierKind,
-) -> Maybe(ItemKind) {
+modifier_preference :: proc(modifier: ModifierKind) -> Maybe(ItemKind) {
 	#partial switch modifier {
 	case .Prestige:
-		return effects.prestige_preference_item
+		return .Faang
 	case .TechStack:
-		return effects.tech_stack_preference_item
+		return .FireStack
 	case .Compensation:
-		return effects.compensation_preference_item
+		return .BigMoney
 	case .RemoteWork:
-		return effects.remote_work_preference_item
+		return .Remote
 	}
 
 	return nil
 }
 
 modifier_apply_catalog :: proc(
-	effects: ModifierEffectsConfig,
 	preference: Maybe(ItemKind),
 	catalog: ^ItemCatalog,
 	modifier: ModifierKind,
@@ -240,25 +258,24 @@ modifier_apply_catalog :: proc(
 		// We update preferences on the prev. wave, player should always have one
 		item_to_boost, has_preference := preference.?
 		if has_preference {
-			catalog.by_kind[item_to_boost].weight *= effects.ask_for_referral_weight_multiplier
+			catalog.by_kind[item_to_boost].weight *= ASK_FOR_REFERRAL_WEIGHT_MULTIPLIER
 		}
 
 	case .LeetCodeGrind:
-		catalog.good_to_bad_ratio *= effects.leet_code_ratio_multiplier
+		catalog.good_to_bad_ratio *= LEET_CODE_RATIO_MULTIPLIER
 
 	case .LowerQualityBar:
-		catalog.good_to_bad_ratio *= effects.lower_quality_bar_ratio_multiplier
+		catalog.good_to_bad_ratio *= LOWER_QUALITY_BAR_RATIO_MULTIPLIER
 
 	case .TightenCV:
-		catalog.good_to_bad_ratio *= effects.tighten_cv_ratio_multiplier
+		catalog.good_to_bad_ratio *= TIGHTEN_CV_RATIO_MULTIPLIER
 
 	case .SprayAndPray:
-		catalog.good_to_bad_ratio *= effects.spray_and_pray_ratio_multiplier
+		catalog.good_to_bad_ratio *= SPRAY_AND_PRAY_RATIO_MULTIPLIER
 	}
 }
 
 modifier_activate :: proc(
-	effects: ModifierEffectsConfig,
 	modifiers: ^ModifierSystem,
 	modifier: ModifierKind,
 	lives: i8,
@@ -268,9 +285,9 @@ modifier_activate :: proc(
 	// One-off effects
 	#partial switch modifier {
 	case .FileUnemployment:
-		modifier_queue_live_change(modifiers, effects.file_unemployment_lives_delta)
+		modifier_queue_live_change(modifiers, FILE_UNEMPLOYMENT_LIVES_DELTA)
 	case .LowerQualityBar:
-		modifier_queue_live_change(modifiers, effects.lower_quality_bar_lives_delta)
+		modifier_queue_live_change(modifiers, LOWER_QUALITY_BAR_LIVES_DELTA)
 	}
 }
 
@@ -289,7 +306,7 @@ modifier_runtime_init :: proc(modifiers: ^ModifierSystem, modifier: ModifierKind
 modifiers_pick :: proc(config: GameConfig, wave: int, lives: i8) -> []ModifierKind {
 	for_wave := config.waves[wave].modifiers
 	options := make([dynamic]ModifierKind, 0, len(for_wave), context.temp_allocator)
-	lives_after_lower_quality_bar := lives + config.modifier_effects.lower_quality_bar_lives_delta
+	lives_after_lower_quality_bar := lives + LOWER_QUALITY_BAR_LIVES_DELTA
 	for kind in for_wave {
 		// This is a special case: the modifier costs a life, but shouldn't take the last one
 		if kind == .LowerQualityBar && lives_after_lower_quality_bar <= 0 do continue
@@ -309,9 +326,9 @@ wave_next :: proc(config: GameConfig, session: ^Session, modifier: ModifierKind)
 	// Record selection, rebuild persistent rules and catalog, update current runtime state
 	append(&session.modifier_picks, modifier)
 	game_session_rebuild(config, session)
-	modifier_activate(config.modifier_effects, &session.modifiers, modifier, session.lives)
+	modifier_activate(&session.modifiers, modifier, session.lives)
 
-	preference, picked := modifier_preference(config.modifier_effects, modifier).?
+	preference, picked := modifier_preference(modifier).?
 	if picked && session.item_catalog.good_items.weights[preference] > 0 {
 		queue.push_back(&session.modifiers.pending_actions, SpawnItemAction{preference})
 	}
@@ -351,10 +368,7 @@ ModifiersConfig :: struct {
 	give_up_one_heart_description: string,
 }
 
-modifier_cards_load :: proc(
-	allocator: runtime.Allocator,
-	effects: ModifierEffectsConfig,
-) -> (
+modifier_cards_load :: proc(allocator: runtime.Allocator) -> (
 	cards: ModifiersConfig,
 	err: Maybe(string),
 ) {
@@ -401,63 +415,63 @@ modifier_cards_load :: proc(
 		),
 		.AddPetProject      = fmt.aprintf(
 			"Every %d good catches, spawn an extra preferred job",
-			effects.add_pet_project_catch_number,
+			PET_PROJECT_CATCH_COUNT,
 		),
 		.AskForReferral     = "Preferred jobs appear about 2.5x as often",
 		.FileUnemployment   = "Gain an extra life",
 		.GiveConferenceTalk = "Preferred jobs add +3 combo instead of +1",
 		.HiringFreeze       = fmt.aprintf(
 			"Jobs fall %s, but one more can be on screen at once",
-			modifier_speed_change(effects.hiring_freeze_item_speed_multiplier),
+			modifier_speed_change(HIRING_FREEZE_SPEED_MULTIPLIER),
 		),
 		.Burnout            = fmt.aprintf(
 			"Earn %s points per catch, but jobs fall %s",
 			modifier_percent_change(
-				effects.burnout_score_base_multiplier,
+				BURNOUT_SCORE_MULTIPLIER,
 				"more",
 				"fewer",
 				"the same",
 			),
-			modifier_speed_change(effects.burnout_item_speed_multiplier),
+			modifier_speed_change(BURNOUT_SPEED_MULTIPLIER),
 		),
 		.LeetCodeGrind      = fmt.aprintf(
 			"Good jobs are %s likely, but all jobs zigzag as they fall",
-			modifier_percent_change(effects.leet_code_ratio_multiplier),
+			modifier_percent_change(LEET_CODE_RATIO_MULTIPLIER),
 		),
 		.LowerQualityBar    = fmt.aprintf(
 			"Good jobs are %s likely, but you lose a life",
-			modifier_percent_change(effects.lower_quality_bar_ratio_multiplier),
+			modifier_percent_change(LOWER_QUALITY_BAR_RATIO_MULTIPLIER),
 		),
 		.TightenCV          = fmt.aprintf(
 			"Earn %gx points per catch, but good jobs are %s likely",
-			modifier_round_multiplier(effects.tighten_cv_score_base_multiplier),
-			modifier_percent_change(effects.tighten_cv_ratio_multiplier),
+			modifier_round_multiplier(TIGHTEN_CV_SCORE_MULTIPLIER),
+			modifier_percent_change(TIGHTEN_CV_RATIO_MULTIPLIER),
 		),
 		.SprayAndPray       = fmt.aprintf(
 			"Good jobs are %s likely, but you earn %gx points per catch",
-			modifier_percent_change(effects.spray_and_pray_ratio_multiplier),
-			modifier_round_multiplier(1 / effects.spray_and_pray_score_base_divisor),
+			modifier_percent_change(SPRAY_AND_PRAY_RATIO_MULTIPLIER),
+			modifier_round_multiplier(1 / SPRAY_AND_PRAY_SCORE_DIVISOR),
 		),
 		.AutomatePipeline   = "Jobs alternate between falling at 2x speed and freezing in place",
 		.BlindApplication   = "All jobs look the same at first, they uncover partway down",
 		.GiveUp             = fmt.aprintf(
 			"No item damage. Lose a heart every %gs.",
-			effects.give_up_timer,
+			GIVE_UP_TIMER,
 		),
 		.RecruiterSpam      = fmt.aprintf(
 			"For %g seconds, get a bunch of neutral useless emails",
-			effects.recruiter_spawn_timer,
+			RECRUITER_SPAWN_TIMER,
 		),
 		.ImposterSyndrome   = "Hide your total score",
 		.AIMode             = "Three agents help you catch good and bad jobs",
 		.Continue           = fmt.aprintf(
 			"Don't go agentic yet, but we'll ask again in %g seconds",
-			effects.continue_timer,
+			CONTINUE_TIMER,
 		),
 	}
 	cards.give_up_one_heart_description = fmt.aprintf(
 		"No item damage. Your last heart runs out in %gs.",
-		effects.give_up_one_heart_timer,
+		GIVE_UP_ONE_HEART_TIMER,
 	)
 	return cards, nil
 }
