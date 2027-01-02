@@ -6,9 +6,7 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: github-pages-${{ github.ref }}
-  cancel-in-progress: false
+concurrency: github-pages-${{ github.ref }}
 
 jobs:
   build:
@@ -57,3 +55,23 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v5
         id: deploy
+
+  release:
+    needs: pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: job-hunt-simulator-web.zip
+          skip-decompress: true
+      - name: Publish web ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "web-$GITHUB_RUN_NUMBER" job-hunt-simulator-web.zip \
+            --target "$GITHUB_SHA" \
+            --title "Job Hunt Simulator — Web $GITHUB_RUN_NUMBER"
