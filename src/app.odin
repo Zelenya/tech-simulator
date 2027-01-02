@@ -193,7 +193,7 @@ app_frame :: proc(
 	allocator: runtime.Allocator,
 	dt: f32,
 ) -> AppFrameResult {
-	if k2.key_went_down(.Escape) && app_can_pause(app) {
+	if menu_pause_pressed() && app_can_pause(app) {
 		app_pause(app)
 		app_draw_menu_backdrop(app, config, dt)
 		return .KeepRunning
@@ -203,6 +203,7 @@ app_frame :: proc(
 	if _, playing := app.scene.(PlayingScreen); playing && app.overlay == nil {
 		update := game_update(config, session, dt, percent_scale(app.keyboard_speed))
 		game_draw(config, app.background, session^)
+		game_dim_margins()
 		switch update {
 		case .Continue:
 		case .ChooseModifier:
@@ -315,7 +316,7 @@ app_draw_menu_backdrop :: proc(app: ^AppState, config: GameConfig, dt: f32) {
 	case nil:
 		unreachable()
 	}
-	k2.draw_rect_vec({}, game_screen_size(), MENU_BACKDROP)
+	game_screen_tint(MENU_BACKDROP)
 }
 
 app_menu_action :: proc(

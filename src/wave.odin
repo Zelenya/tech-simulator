@@ -17,7 +17,6 @@ CardIndex :: distinct int
 WaveMenu :: struct($Kind: typeid) {
 	cards:        [dynamic; 3]WaveMenuCard(Kind),
 	selected:     Maybe(CardIndex),
-	deal_origin:  k2.Vec2,
 	deal_elapsed: Maybe(f32),
 	pick_elapsed: Maybe(f32),
 }
@@ -72,13 +71,10 @@ wave_modifier_init :: proc(config: GameConfig, wave: int, lives: i8) -> WaveMenu
 
 @(private = "file")
 wave_menu_layout :: proc(menu: ^WaveMenu($Kind), config: CardsConfig) {
-	DEAL_OFFSCREEN_MARGIN :: 4
-
 	screen := game_screen_size()
 	mouse := game_mouse_position()
 	source := k2.get_texture_rect(config.sprite)
 	size := k2.Vec2{source.w, source.h} * config.scale
-	menu.deal_origin = {(screen.x - size.x) / 2, screen.y + DEAL_OFFSCREEN_MARGIN}
 	step := k2.Vec2{0, size.y + config.gap}
 	start := (screen - size - step * f32(len(menu.cards) - 1)) / 2
 	stock_tints := CARD_STOCK_TINTS
@@ -200,6 +196,7 @@ wave_card_at_pointer :: proc(
 wave_card_bounds :: proc(menu: WaveMenu($Kind), index: CardIndex) -> (face: k2.Rect, lift: f32) {
 	HOVER_HEIGHT :: 8
 	PICK_HEIGHT :: 16
+	DEAL_OFFSCREEN_MARGIN :: 4
 
 	card := menu.cards[index]
 	lift = HOVER_HEIGHT * math.smoothstep(f32(0), 1, card.hover)
@@ -209,13 +206,14 @@ wave_card_bounds :: proc(menu: WaveMenu($Kind), index: CardIndex) -> (face: k2.R
 	}
 	lift = math.round(lift)
 
-	// Ease out from the bottom center into the card's resting position
+	// The bottom edge can move if the window resizes during the deal.
+	start_y := game_screen_size().y + game_screen_padding().y + DEAL_OFFSCREEN_MARGIN
 	deal_age := (menu.deal_elapsed.? or_else 0) - f32(index) * CARD_DEAL_STAGGER
 	t := clamp(deal_age / CARD_DEAL_DURATION, 0, 1)
 	progress := ease.cubic_out(t)
 	face = card.resting_bounds
-	face.x = math.round(math.lerp(menu.deal_origin.x, face.x, progress))
-	face.y = math.round(math.lerp(menu.deal_origin.y, face.y, progress) - lift)
+	face.x = math.round(face.x)
+	face.y = math.round(math.lerp(start_y, face.y, progress) - lift)
 	return
 }
 

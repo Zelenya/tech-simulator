@@ -29,9 +29,28 @@ game_mouse_position :: proc() -> k2.Vec2 {
 	return k2.screen_to_world(k2.get_mouse_position(), game_camera())
 }
 
-game_screen_clip :: proc(camera: k2.Camera) -> Maybe(k2.Rect) {
-	when ODIN_OS == .JS {
-		return k2.rect_from_pos_size(camera.offset, game_screen_size() * camera.zoom)
-	}
-	return nil
+game_screen_clip :: proc() -> k2.Rect {
+	camera := game_camera()
+	return k2.rect_from_pos_size(camera.offset, game_screen_size() * camera.zoom)
+}
+
+// Extra room visible on each side of the playfield
+game_screen_padding :: proc() -> k2.Vec2 {
+	camera := game_camera()
+	return camera.offset / camera.zoom
+}
+
+game_screen_tint :: proc(color: k2.Color, target: k2.Vec2 = {}) {
+	padding := game_screen_padding()
+	k2.draw_rect_vec(target - padding, game_screen_size() + 2 * padding, color)
+}
+
+game_dim_margins :: proc() {
+	padding := game_screen_padding()
+	width := max(padding.x, padding.y)
+	if width <= 0 do return
+
+	// Karl2D draws outlines inward (shade outside the playfield)
+	field := k2.rect_from_pos_size({}, game_screen_size())
+	k2.draw_rect_outline(k2.rect_expand(field, width, width), width, k2.color_alpha(INK, 88))
 }

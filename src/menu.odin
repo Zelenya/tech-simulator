@@ -25,6 +25,10 @@ menu_confirm_pressed :: proc() -> bool {
 	return k2.key_went_down(.Enter) || k2.key_went_down(.Space)
 }
 
+menu_pause_pressed :: proc() -> bool {
+	return k2.key_went_down(.Escape) || k2.key_went_down(.P)
+}
+
 @(private = "file")
 MenuButton :: struct {
 	label:  string,
@@ -108,7 +112,8 @@ menu_title_draw_papers :: proc(config: GameConfig, papers: ^MenuPapers, dt: f32)
 	sprite := config.items[.Normal].sprite
 	source := k2.get_texture_rect(sprite)
 	aspect := source.w / source.h
-	screen := game_screen_size()
+	padding := game_screen_padding()
+	screen := game_screen_size() + 2 * padding
 
 	for &paper in papers^ {
 		// Advance the fall. We need to wrap beyond the edges so the tilted paper properly goes off screen
@@ -123,7 +128,7 @@ menu_title_draw_papers :: proc(config: GameConfig, papers: ^MenuPapers, dt: f32)
 		x := paper.lane * screen.x + math.sin(flutter_angle) * paper.sway_amplitude
 		rotation := MAX_TILT_RADIANS * math.cos(flutter_angle)
 
-		dest := k2.rect_from_pos_size({x, y}, size)
+		dest := k2.rect_from_pos_size(k2.Vec2{x, y} - padding, size)
 		k2.draw_texture_fit(
 			sprite,
 			source,
@@ -158,7 +163,7 @@ menu_pause :: proc(fonts: FontsConfig, selection: ^MenuRowIndex) -> MenuAction {
 		row = k2.rect_cut_top(&content, row_height, 0 if i == 0 else BUTTON_GAP)
 	}
 	action := menu_button_rows(font, selection, buttons, rows)
-	return .Continue if k2.key_went_down(.Escape) else action
+	return .Continue if menu_pause_pressed() else action
 }
 
 menu_gameover :: proc(
@@ -278,7 +283,7 @@ menu_draw_rejection_letter :: proc(
 	camera := game_camera()
 	origin := k2.world_to_screen(k2.rect_top_left(view), camera)
 	k2.set_scissor_rect(k2.rect_from_pos_size(origin, k2.Vec2{view.w, view.h} * camera.zoom))
-	defer k2.set_scissor_rect(game_screen_clip(camera))
+	defer k2.set_scissor_rect(nil)
 
 	view.y -= math.round(state.scroll.offset)
 	for line, i in BODY {

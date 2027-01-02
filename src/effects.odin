@@ -199,9 +199,11 @@ effects_clear :: proc(effects: ^Effects) {
 effects_draw_foreground :: proc(config: GameConfig, rules: GameRules, effects: Effects) {
 	effects_flash_draw(effects)
 
+	k2.set_scissor_rect(game_screen_clip())
 	for item_flash in effects.item_flashes {
 		effects_item_flash_draw(config.effects, config.items, rules, item_flash)
 	}
+	k2.set_scissor_rect(nil)
 
 	for particle in effects.particle_pool {
 		effects_particle_draw(particle)
@@ -286,8 +288,7 @@ effects_flash_update :: proc(effects: ^Effects, dt: f32) {
 
 effects_flash_draw :: proc(effects: Effects) {
 	if flash_color, is_flashing := effects.flash_color.?; is_flashing {
-		screen := game_screen_size()
-		k2.draw_rect_vec({0, 0}, screen, flash_color)
+		game_screen_tint(flash_color, effects.camera_offset)
 	}
 }
 

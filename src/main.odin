@@ -59,8 +59,8 @@ step :: proc() -> bool {
 	camera := game_camera()
 	when ODIN_OS == .JS {
 		k2.clear(CHARCOAL)
-		if camera.zoom <= 0 do return true
-		k2.set_scissor_rect(game_screen_clip(camera))
+		// A collapsed iframe can require hundreds of thousands of subpixel tiles
+		if camera.zoom * game.config.value.background[.Wall].width < 1 do return true
 	} else {
 		k2.clear(CYAN)
 	}

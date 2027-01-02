@@ -423,9 +423,12 @@ game_draw :: proc(config: GameConfig, background: BackgroundLayout, session: Ses
 		for ai_player in session.ai_players do player_draw(ai_player, config.player)
 	}
 	player_draw(session.player, config.player)
+
+	k2.set_scissor_rect(game_screen_clip())
 	for &item in session.item_pool.items {
 		item_draw(config.items, session.rules, item, false)
 	}
+	k2.set_scissor_rect(nil)
 	effects_draw_foreground(config, session.rules, session.effects)
 
 	// The HUD should be fixed during the shake
@@ -556,31 +559,23 @@ game_background_draw :: proc(
 	whiteboard := config.background[.Whiteboard]
 	floor_y := screen.y - floor.height
 
-	floor_cols := int(screen.x / floor.width) + 1
-	for x in 0 ..< floor_cols {
-		rect := k2.Rect {
-			x = f32(x) * floor.width,
-			y = floor_y,
-			w = floor.width,
-			h = floor.height,
+	// Keep the tile grid anchored to the room as the browser resizes.
+	padding := game_screen_padding() + config.effects.shake_strength
+
+	draw_tiles :: proc(piece: BackgroundPieceConfig, left, right, top, bottom: f32) {
+		source := k2.get_texture_rect(piece.sprite)
+		first_x := math.floor(left / piece.width) * piece.width
+		for y := top; y < bottom; y += piece.height {
+			for x := first_x; x < right; x += piece.width {
+				k2.draw_texture_fit(piece.sprite, source, {x, y, piece.width, piece.height})
+			}
 		}
-		k2.draw_texture_fit(floor.sprite, k2.get_texture_rect(floor.sprite), rect)
 	}
 
-	wall_cols := int(screen.x / wall.width) + 1
-	wall_rows := int(floor_y / wall.height) + 1
-	for row in 0 ..< wall_rows {
-		y := floor_y - wall.height - f32(row) * wall.height
-		for x in 0 ..< wall_cols {
-			rect := k2.Rect {
-				x = f32(x) * wall.width,
-				y = y,
-				w = wall.width,
-				h = wall.height,
-			}
-			k2.draw_texture_fit(wall.sprite, k2.get_texture_rect(wall.sprite), rect)
-		}
-	}
+	right := screen.x + padding.x
+	top := floor_y - math.ceil((floor_y + padding.y) / wall.height) * wall.height
+	draw_tiles(wall, -padding.x, right, top, floor_y)
+	draw_tiles(floor, -padding.x, right, floor_y, screen.y + padding.y)
 
 	for rect in layout.windows {
 		k2.draw_texture_fit(window.sprite, k2.get_texture_rect(window.sprite), rect)
