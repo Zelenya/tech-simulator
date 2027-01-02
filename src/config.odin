@@ -104,7 +104,6 @@ HudConfig :: struct {
 
 ItemPoolConfig :: struct {
 	good_to_bad_ratio: f32,
-	hard_cap:          u8,
 }
 
 ItemDefinition :: struct {
@@ -424,7 +423,6 @@ read_item_pool :: proc(
 ) {
 	obj := required(root, "item_pool", ConfigObject) or_return
 	config.good_to_bad_ratio = required(obj, "good_to_bad_ratio", f32) or_return
-	config.hard_cap = required(obj, "hard_cap", u8) or_return
 	if config.good_to_bad_ratio < 0 || config.good_to_bad_ratio > 1 {
 		return config, fmt.tprintf(
 			"Invalid item pool config: good_to_bad_ratio must be between 0 and 1, got %v",
@@ -499,9 +497,22 @@ read_waves :: proc(
 		}
 	}
 	for difficulty, kind in DIFFICULTIES {
+		speed := difficulty.item_speed
 		interval := difficulty.spawn_interval
 		for wave, i in waves {
-			if i > 0 do interval *= wave.spawn_multiplier
+			if i > 0 {
+				interval *= wave.spawn_multiplier
+				speed *= wave.speed_multiplier
+			}
+			if !(speed > 0 && speed <= max(f32)) {
+				return nil, fmt.tprintf(
+					"Invalid %v[%v].speed_multiplier for '%v' on wave %v: expected positive, finite item speed",
+					path,
+					i,
+					kind,
+					i + 1,
+				)
+			}
 			if !(interval > 0 && interval <= max(f32)) {
 				return nil, fmt.tprintf(
 					"Invalid spawn interval %v for '%v' on wave %v: expected a positive, finite duration",
@@ -541,7 +552,7 @@ required :: proc(obj: ConfigObject, key: string, $T: typeid) -> (result: T, err:
 		if n, ok := value.(json.Integer); ok do return f32(n), nil
 		if n, ok := value.(json.Float); ok && abs(n) <= f64(max(f32)) do return f32(n), nil
 	} else {
-		#assert(T == u32 || T == u8 || T == int)
+		#assert(T == u32 || T == int)
 		if n, ok := value.(json.Integer); ok && i64(min(T)) <= n && n <= i64(max(T)) {
 			return T(n), nil
 		}

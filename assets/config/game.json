@@ -1,7 +1,6 @@
 {
   "item_pool": {
-    "good_to_bad_ratio": 0.6,
-    "hard_cap": 64
+    "good_to_bad_ratio": 0.6
   },
   "items": {
     "neutral":         {"weight": 0, "points": 0},

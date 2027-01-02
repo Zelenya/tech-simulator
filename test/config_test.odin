@@ -102,13 +102,19 @@ config_invalid_values :: proc(t: ^testing.T) {
 		{root, "items", json.Array{}, "game_config.items: expected object"},
 		{item, "weight", json.Null(nil), "items.normal.weight: value must not be null"},
 		{item, "points", "30", "items.normal.points: expected u32"},
-		{root["item_pool"].(json.Object), "hard_cap", json.Integer(256), "hard_cap: expected u8"},
 		{item, "points", json.Float(1.5), "points: expected u32"},
 		{item, "weight", json.Integer(-1), "Weight for"},
 		{item, "weight", json.Integer(max(int)), "Weight for"},
 		{waves[0].(json.Object), "duration", json.Integer(0), "waves[0].duration"},
 		{waves[0].(json.Object), "modifiers", json.Array{}, "no choice available at one life"},
 		{waves[0].(json.Object), "modifiers", costly, "no choice available at one life"},
+		{waves[1].(json.Object), "speed_multiplier", json.Integer(0), "waves[1].speed_multiplier"},
+		{
+			waves[1].(json.Object),
+			"speed_multiplier",
+			json.Integer(-1),
+			"waves[1].speed_multiplier",
+		},
 		{waves[1].(json.Object), "spawn_multiplier", json.Integer(0), "Invalid spawn interval"},
 	}
 	for &c in cases {
@@ -167,7 +173,8 @@ config_preserves_values :: proc(t: ^testing.T) {
 	call := items["call"].(json.Object)
 	call["points"] = json.Integer(0)
 	pool := root["item_pool"].(json.Object)
-	pool["hard_cap"] = json.Integer(0)
+	initial := root["waves"].(json.Array)[0].(json.Object)
+	initial["speed_multiplier"] = json.Integer(0)
 	pool["good_to_bad_ratio"] = json.Float(0.25)
 	config, issue := game.parse_game_config(root, context.temp_allocator)
 	if !testing.expectf(t, issue == nil, "%v", issue) do return
@@ -178,5 +185,5 @@ config_preserves_values :: proc(t: ^testing.T) {
 	)
 	testing.expect(t, config.items[.Call].effect == game.NeutralItemCaught{})
 	testing.expect(t, config.items[.Rejection].effect == game.BadItemCaught{})
-	testing.expect(t, config.item_pool.hard_cap == 0 && config.item_pool.good_to_bad_ratio == 0.25)
+	testing.expect(t, config.item_pool.good_to_bad_ratio == 0.25)
 }

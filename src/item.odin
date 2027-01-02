@@ -331,10 +331,12 @@ item_bag_draw :: proc(bag: ^ItemBag, weights: ItemWeights) -> ItemKind {
 	return kind
 }
 
+ITEM_POOL_HARD_CAP :: 64
+#assert(ITEM_POOL_HARD_CAP > 0)
+
 ItemPool :: struct {
 	items:             [dynamic]Item,
 	normal_active:     u8,
-	hard_cap:          u8,
 	spawn_cooldown:    f64,
 	kind_random:       rand.Default_Random_State,
 	good_bag, bad_bag: ItemBag,
@@ -350,7 +352,7 @@ item_pool_init :: proc(
 	GOOD_STREAM :: 2 << 32
 	BAD_STREAM :: 3 << 32
 	pool := ItemPool {
-		items = make([dynamic]Item, 0, config.item_pool.hard_cap, allocator),
+		items = make([dynamic]Item, 0, ITEM_POOL_HARD_CAP, allocator),
 		spawn_cooldown = f64(spawn_cooldown),
 		kind_random = rand.create(u64(seed)),
 		good_bag = {random = rand.create(u64(seed) | GOOD_STREAM)},
@@ -385,7 +387,6 @@ item_pool_rebuild :: proc(pool: ^ItemPool, config: GameConfig, modifier_picks: [
 	for weight in catalog.good_items.weights do catalog.good_items.total += weight
 	for weight in catalog.bad_items.weights do catalog.bad_items.total += weight
 
-	pool.hard_cap = config.item_pool.hard_cap
 	pool.catalog = catalog
 }
 
@@ -394,7 +395,7 @@ item_pool_has_good_kind :: proc(pool: ^ItemPool, kind: ItemKind) -> bool {
 }
 
 item_pool_is_full :: proc(pool: ^ItemPool) -> bool {
-	return len(pool.items) >= int(pool.hard_cap)
+	return len(pool.items) >= ITEM_POOL_HARD_CAP
 }
 
 @(private = "file")

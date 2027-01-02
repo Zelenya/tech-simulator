@@ -5,13 +5,10 @@ import "core:testing"
 
 @(test)
 item_pool_bonus_spawns_respect_only_the_hard_cap :: proc(t: ^testing.T) {
-	config := game.GameConfig {
-		item_pool = {hard_cap = 2},
-	}
 	rules := game.GameRules {
 		item_normal_cap = 1,
 	}
-	pool := game.item_pool_init(context.allocator, config, 0, 0)
+	pool := game.item_pool_init(context.allocator, {}, 0, 0)
 	defer delete(pool.items)
 
 	kind := game.ItemKind.Normal
@@ -19,13 +16,17 @@ item_pool_bonus_spawns_respect_only_the_hard_cap :: proc(t: ^testing.T) {
 	if !testing.expect(t, normal) do return
 	testing.expect(t, !game.item_pool_try_spawn(&pool, rules, kind, .Normal, 800))
 
-	bonus := game.item_pool_try_spawn(&pool, rules, kind, .BypassCap, 800)
-	if !testing.expect(t, bonus) do return
+	for _ in 1 ..< game.ITEM_POOL_HARD_CAP {
+		bonus := game.item_pool_try_spawn(&pool, rules, kind, .BypassCap, 800)
+		if !testing.expect(t, bonus) do return
+	}
 	testing.expect_value(t, pool.normal_active, u8(1))
 	testing.expect(t, !game.item_pool_try_spawn(&pool, rules, kind, .BypassCap, 800))
 
-	bypass_item := game.item_pool_remove_at(&pool, 1)
-	testing.expect_value(t, bypass_item.spawn_policy, game.ItemSpawnPolicy.BypassCap)
+	for len(pool.items) > 1 {
+		bypass_item := game.item_pool_remove_at(&pool, 1)
+		testing.expect_value(t, bypass_item.spawn_policy, game.ItemSpawnPolicy.BypassCap)
+	}
 	testing.expect_value(t, pool.normal_active, u8(1))
 
 	normal_item := game.item_pool_remove_at(&pool, 0)
@@ -37,7 +38,7 @@ item_pool_bonus_spawns_respect_only_the_hard_cap :: proc(t: ^testing.T) {
 @(test)
 normal_spawns_keep_their_timing_across_a_long_frame :: proc(t: ^testing.T) {
 	config := game.GameConfig {
-		item_pool = {good_to_bad_ratio = 1, hard_cap = 4},
+		item_pool = {good_to_bad_ratio = 1},
 	}
 	config.items[.Normal] = {
 		weight = 1,
