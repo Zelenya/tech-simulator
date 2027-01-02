@@ -5,6 +5,7 @@ import "base:runtime"
 import "core:math"
 import "core:math/linalg"
 import "core:math/rand"
+import "core:slice"
 
 ItemKind :: enum u8 {
 	Neutral,
@@ -53,6 +54,7 @@ ItemOutcomeKind :: enum {
 }
 
 ItemOutcome :: struct {
+	frame_time:  f32, // Seconds into the frame (to assess in chronological order)
 	kind:        ItemOutcomeKind,
 	item:        Item,
 	catcher:     ^Player,
@@ -451,14 +453,14 @@ item_pool_update :: proc(
 
 	item_outcomes := make([dynamic]ItemOutcome, 0, len(pool.items), context.temp_allocator)
 
-	i, original_index := 0, 0
-	for i < len(pool.items) {
+	// Iterate backwards so unordered removal preserves the indices of unprocessed items
+	for i := len(pool.items) - 1; i >= 0; i -= 1 {
 		item := &pool.items[i]
 
 		start := k2.Vec2{item.x, item.y}
 		step_dt := dt
-		if original_index >= first_spawn_index {
-			spawn_number := original_index - first_spawn_index
+		if i >= first_spawn_index {
+			spawn_number := i - first_spawn_index
 			spawn_time := first_spawn_time + f64(spawn_number) * f64(rules.item_spawn_interval)
 			step_dt = f32(clamp(f64(dt) - spawn_time, 0, f64(dt)))
 		}
@@ -472,10 +474,15 @@ item_pool_update :: proc(
 		}
 
 		// Item can be caught (first only by player, later by "ai")
-		catcher, catch_point := item_try_catch(player, start, item^, rules.good_catch_margin)
+		catcher, catch_point, enter := item_try_catch(
+			player,
+			start,
+			item^,
+			rules.good_catch_margin,
+		)
 		if catcher == nil {
 			for &ai_player in ai_players {
-				catcher, catch_point = item_try_catch(
+				catcher, catch_point, enter = item_try_catch(
 					&ai_player,
 					start,
 					item^,
@@ -485,21 +492,33 @@ item_pool_update :: proc(
 			}
 		}
 
-		is_offscreen := item.y + item.height / 2 > screen.y
+		miss_y := screen.y - item.height / 2
+		is_offscreen := item.y > miss_y
 		outcome, is_terminal := item_outcome(item^, catcher, catch_point, is_offscreen).?
 
 		if is_terminal {
-			// The tail item moves into this slot and keeps its original spawn time
-			original_index = len(pool.items) - 1
+			if catcher == nil {
+				dy := item.y - start.y
+				if dy > 0 do enter = max(0, (miss_y - start.y) / dy)
+			}
+			outcome.frame_time = (dt - step_dt) + enter * step_dt
 			_ = item_pool_remove_at(pool, i)
 			append(&item_outcomes, outcome)
-		} else {
-			i += 1
-			original_index = i
 		}
 	}
 
+	slice.sort_by(item_outcomes[:], proc(a, b: ItemOutcome) -> bool {
+		if a.frame_time != b.frame_time do return a.frame_time < b.frame_time
+		if a.kind != b.kind do return a.kind < b.kind
+		return a.item.kind < b.item.kind
+	})
 	return item_outcomes[:]
+}
+
+@(private = "file")
+ItemContact :: struct {
+	point: k2.Vec2,
+	enter: f32,
 }
 
 @(private = "file")
@@ -511,19 +530,22 @@ item_try_catch :: proc(
 ) -> (
 	^Player,
 	k2.Vec2,
+	f32,
 ) {
-	contact: Maybe(k2.Vec2)
+	contact: Maybe(ItemContact)
 	if _, is_bad := item.effect.(BadItemCaught); is_bad {
 		head, body := player_hitboxes(player^)
 		contact = item_contact(head, start, item, shape = item.shape)
-		if contact == nil do contact = item_contact(body, start, item, shape = item.shape)
+		if hit, ok := item_contact(body, start, item, shape = item.shape).?; ok {
+			if first, found := contact.?; !found || hit.enter < first.enter do contact = hit
+		}
 	} else {
 		_, is_good := item.effect.(GoodItemCaught)
 		margin := good_margin if is_good else 0
 		contact = item_contact(player_bounds(player^), start, item, margin)
 	}
-	if point, hit := contact.?; hit do return player, point
-	return nil, {}
+	if hit, ok := contact.?; ok do return player, hit.point, hit.enter
+	return nil, {}, 0
 }
 
 @(private = "file")
@@ -533,7 +555,7 @@ item_contact :: proc(
 	item: Item,
 	margin: f32 = 0,
 	shape: ItemShape = .Rect,
-) -> Maybe(k2.Vec2) {
+) -> Maybe(ItemContact) {
 	// Need to check horizontal and vertical overlap at the same time
 	player_min := k2.Vec2{box.x, box.y}
 	player_max := player_min + {box.w, box.h}
@@ -563,7 +585,7 @@ item_contact :: proc(
 	impact := start + movement * enter
 	near := linalg.clamp(impact + inset, player_min, player_max)
 	far := linalg.clamp(impact + item_size - inset, player_min, player_max)
-	return (near + far) / 2
+	return ItemContact{(near + far) / 2, enter}
 }
 
 item_pool_reset_active :: proc(pool: ^ItemPool, rules: GameRules) {
