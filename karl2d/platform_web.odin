@@ -312,8 +312,8 @@ web_get_events :: proc(events: ^[dynamic]Event) {
 	append(events, ..s.events[:])
 	runtime.clear(&s.events)
 
-	// Modified to let games skip polling when the host blocks the Gamepad API.
-	when !#config(KARL2D_WEB_GAMEPADS, true) {
+	// Gamepad polling is opt-in because embedded hosts can block the API.
+	when !#config(KARL2D_WEB_GAMEPADS, false) {
 		return
 	}
 

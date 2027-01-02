@@ -1,0 +1,59 @@
+name: Release web
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Odin and build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          # Native tests link Karl2D's audio and window backends.
+          sudo apt-get install -y --no-install-recommends lld-21 libasound2-dev libegl-dev libgl-dev \
+            libudev-dev libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev
+          curl -fsSL https://github.com/odin-lang/Odin/releases/download/dev-2026-06/odin-linux-arm64-dev-2026-06.tar.gz -o odin.tar.gz
+          echo '01fc4938cb79d82064bf0b20c4745732e74cc508fdcb6669fa1fa29be8a7d8d4  odin.tar.gz' | sha256sum -c -
+          mkdir "$RUNNER_TEMP/odin"
+          tar -xzf odin.tar.gz --strip-components=1 -C "$RUNNER_TEMP/odin"
+          make -C "$RUNNER_TEMP/odin/vendor/stb/src"
+          echo "$RUNNER_TEMP/odin" >> "$GITHUB_PATH"
+      - run: odin test test -debug -vet
+      - run: ./scripts/build_web.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          path: bin/job-hunt-simulator-web.zip
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: src/bin/web
+
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deploy

@@ -433,16 +433,14 @@ draw_text :: proc(
 // Create an empty texture.
 create_texture :: proc(width: int, height: int, format: Pixel_Format) -> Texture
 
-// Load a texture from disk and upload it to the GPU so you can draw it to the screen.
-// Supports PNG, BMP, TGA and baseline PNG. Note that progressive PNG files are not supported!
+// Load a PNG texture from disk and upload it to the GPU.
 //
-// The `options` parameter can be used to specify things things such as premultiplication of alpha.
+// The `options` parameter can be used to specify things such as premultiplication of alpha.
 load_texture_from_file :: proc(filename: string, options: Load_Texture_Options = {}) -> Texture
 
-// Load a texture from a byte slice and upload it to the GPU so you can draw it to the screen.
-// Supports PNG, BMP, TGA and baseline PNG. Note that progressive PNG files are not supported!
+// Load a PNG texture from a byte slice and upload it to the GPU.
 //
-// The `options` parameter can be used to specify things things such as premultiplication of alpha.
+// The `options` parameter can be used to specify things such as premultiplication of alpha.
 load_texture_from_bytes :: proc(bytes: []u8, options: Load_Texture_Options = {}) -> Texture
 
 // Load raw texture data. You need to specify the data, size and format of the texture yourself.
@@ -1313,7 +1311,7 @@ Handle :: hm.Handle64
 Texture_Handle :: distinct Handle
 Render_Target_Handle :: distinct Handle
 Font :: distinct int
-DEFAULT_FONT_DATA :: #load("default_fonts/roboto.ttf")
+DEFAULT_FONT_DATA :: #load("../assets/fonts/Monogram.ttf")
 
 // The cursors an operating system provides out of the box. Use with `set_cursor`.
 //
@@ -1367,8 +1365,7 @@ Font_Baked_Glyph :: struct {
 
 FONT_NONE :: Font(0)
 
-// The default font. It's a font called "roboto". It is loaded from `DEFAULT_FONT_DATA` on Karl2D is
-// initialized.
+// Monogram is loaded from `DEFAULT_FONT_DATA` during initialization.
 FONT_DEFAULT :: Font(1)
 
 TEXTURE_NONE :: Texture_Handle {}

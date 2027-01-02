@@ -1,5 +1,6 @@
 #+vet explicit-allocators
 
+// Modified for Job Hunt Simulator to use Monogram and PNG textures only.
 package karl2d
 
 import "base:runtime"
@@ -19,10 +20,7 @@ import stbtt "vendor:stb/truetype"
 import stbrp "vendor:stb/rect_pack"
 
 import "core:image"
-import "core:image/jpeg"
-import "core:image/bmp"
-import "core:image/png"
-import "core:image/tga"
+@(require) import "core:image/png"
 
 import hm "core:container/handle_map"
 
@@ -1574,10 +1572,9 @@ create_texture :: proc(width: int, height: int, format: Pixel_Format) -> Texture
 	}
 }
 
-// Load a texture from disk and upload it to the GPU so you can draw it to the screen.
-// Supports PNG, BMP, TGA and baseline PNG. Note that progressive PNG files are not supported!
+// Load a PNG texture from disk and upload it to the GPU.
 //
-// The `options` parameter can be used to specify things things such as premultiplication of alpha.
+// The `options` parameter can be used to specify things such as premultiplication of alpha.
 load_texture_from_file :: proc(filename: string, options: Load_Texture_Options = {}) -> Texture {
 	data, data_ok := read_entire_file(filename, frame_allocator)
 
@@ -1604,10 +1601,9 @@ load_texture_from_file :: proc(filename: string, options: Load_Texture_Options =
 	return load_texture_from_bytes_raw(img.pixels.buf[:], img.width, img.height, .RGBA_8_Norm)
 }
 
-// Load a texture from a byte slice and upload it to the GPU so you can draw it to the screen.
-// Supports PNG, BMP, TGA and baseline PNG. Note that progressive PNG files are not supported!
+// Load a PNG texture from a byte slice and upload it to the GPU.
 //
-// The `options` parameter can be used to specify things things such as premultiplication of alpha.
+// The `options` parameter can be used to specify things such as premultiplication of alpha.
 load_texture_from_bytes :: proc(bytes: []u8, options: Load_Texture_Options = {}) -> Texture {
 	load_options := image.Options {
 		.alpha_add_if_missing,
@@ -4667,7 +4663,7 @@ Handle :: hm.Handle64
 Texture_Handle :: distinct Handle
 Render_Target_Handle :: distinct Handle
 Font :: distinct int
-DEFAULT_FONT_DATA :: #load("default_fonts/roboto.ttf")
+DEFAULT_FONT_DATA :: #load("../assets/fonts/Monogram.ttf")
 // The cursors an operating system provides out of the box. Use with `set_cursor`.
 //
 // Not every platform has every one of them. Where one is missing, the closest thing is used
@@ -4720,8 +4716,7 @@ Font_Baked_Glyph :: struct {
 
 FONT_NONE :: Font(0)
 
-// The default font. It's a font called "roboto". It is loaded from `DEFAULT_FONT_DATA` on Karl2D is
-// initialized.
+// Monogram is loaded from `DEFAULT_FONT_DATA` during initialization.
 FONT_DEFAULT :: Font(1) 
 
 TEXTURE_NONE :: Texture_Handle {}
@@ -5473,11 +5468,6 @@ _set_font :: proc(fh: Font) {
 	font := &s.fonts[fh]
 	fs.SetFont(&s.fs, font.dynamic_fontstash_handle)
 }
-
-_ :: jpeg
-_ :: bmp
-_ :: png
-_ :: tga
 
 Color_F32 :: [4]f32
 
